@@ -1,0 +1,8 @@
+import re,base64,os
+P=os.path.join(os.path.dirname(__file__),'..','public/');r=lambda f:open(P+f).read()
+css=re.sub(r'url\((\w+\.woff2)\)',lambda m:'url(data:font/woff2;base64,'+base64.b64encode(open(P+m[1],'rb').read()).decode()+')',r('app.css'))
+h=r('index.html');h=re.sub(r'<link rel="(manifest|apple-touch-icon|icon)"[^>]*>\n','',h);h=re.sub(r'<meta name="(apple|mobile|theme)[^>]*>\n','',h)
+h=h.replace('<title>Oddman OS</title>','<title>Oddman OS demo</title>\n<meta name="claude:search" content="Touchable demo of Oddman OS, a phone-style hub where Claude, ChatGPT and Grok appear as 3D characters and work together in project rooms. Replies are scripted. Tap or drag the characters, pick who leads, open rooms, flows, the library and a group call.">')
+h=h.replace('<link rel="stylesheet" href="app.css">','<style>'+css+'</style>').replace('viewport-fit=cover,','viewport-fit=cover,')
+for f in ('cast.js','light.js','app.js'): h=h.replace(f'<script src="{f}"></script>',('<script>'+open(os.path.join(os.path.dirname(__file__),'demo.js')).read()+'</script>\n' if f=='cast.js' else '')+'<script>'+r(f)+'</script>')
+open(os.path.join(os.path.dirname(__file__),'index.html'),'w').write(h);print(len(h))

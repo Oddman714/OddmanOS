@@ -1,0 +1,10 @@
+{
+  "name": "oddman-os",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "One OS for Claude, ChatGPT and Grok, running on your own subscriptions.",
+  "engines": { "node": ">=22.13" },
+  "scripts": { "start": "node server/index.js", "test": "node --disable-warning=ExperimentalWarning --test --test-force-exit test/os.test.js" },
+  "dependencies": { "web-push": "3.6.7" }
+}

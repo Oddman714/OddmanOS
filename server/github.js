@@ -1,0 +1,66 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { GITHUB_TOKEN, dirs } from './config.js';
+import { one, run, uid } from './db.js';
+import { openZip } from './zip.js';
+import * as ws from './workspace.js';
+const API = process.env.GITHUB_API || 'https://api.github.com';
+export const ready = () => !!GITHUB_TOKEN;
+async function gh(p, o = {}) {
+  if (!GITHUB_TOKEN) throw new Error('GitHub is not connected yet. Add GITHUB_TOKEN in Railway.');
+  const r = await fetch(API + p, { ...o, headers: { Authorization: `Bearer ${GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'oddman-os', ...(o.body ? { 'Content-Type': 'application/json' } : {}) }, signal: AbortSignal.timeout(120000) });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(r.status === 401 ? 'GitHub rejected the token. Make a new one and update GITHUB_TOKEN.' : r.status === 404 ? 'GitHub could not find that, or the token cannot see it.' : `GitHub said: ${j.message || r.status}`); }
+  return o.raw ? r : r.status === 204 ? null : r.json();
+}
+export const repos = async () => (await gh('/user/repos?per_page=100&sort=pushed')).filter((r) => r.permissions?.push).map((r) => ({ name: r.full_name, branch: r.default_branch, private: r.private }));
+const okRepo = (r) => { if (!/^[\w.-]+\/[\w.-]+$/.test(r || '')) throw new Error('Pick a repo first.'); return r; };
+const blobSha = (b) => crypto.createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex');
+const okBranch = (b) => encodeURIComponent(b).replace(/%2F/g, '/');
+
+async function remote(repo, branch) {
+  const ref = await gh(`/repos/${repo}/git/ref/heads/${okBranch(branch)}`), commit = await gh(`/repos/${repo}/git/commits/${ref.object.sha}`), t = await gh(`/repos/${repo}/git/trees/${commit.tree.sha}?recursive=1`);
+  if (t.truncated) throw new Error('That repo has too many files to sync safely.');
+  return { head: ref.object.sha, tree: commit.tree.sha, files: Object.fromEntries(t.tree.filter((x) => x.type === 'blob').map((x) => [x.path, { sha: x.sha, mode: x.mode }])) };
+}
+export async function pull(room, repo, branch) {
+  okRepo(repo); const info = await gh(`/repos/${repo}`); branch = branch || info.default_branch;
+  const r = await remote(repo, branch), res = await gh(`/repos/${repo}/zipball/${r.head}`, { raw: true });
+  const tmp = path.join(dirs.tmp, uid() + '.zip'); fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()), { mode: 0o600 });
+  let n = 0; const base = {};
+  try {
+    await ws.snapshot(room, 'Before GitHub pull');
+    const z = openZip(tmp);
+    try { for (const e of z.entries) { if (e.dir || e.link) continue; const rel = e.name.split('/').slice(1).join('/'); if (!rel || !r.files[rel]) continue; const d = e.data(); ws.put(room, rel, d); base[rel] = blobSha(d); n++; } } finally { z.close(); }
+  } finally { fs.rmSync(tmp, { force: true }); }
+  run('UPDATE rooms SET repo=?, branch=?, base=? WHERE id=?', repo, branch, JSON.stringify(base), room);
+  await ws.snapshot(room, `Pulled ${repo}`); return { files: n, branch };
+}
+const LOCAL = /^(uploads|node_modules)\/|(^|\/)(\.env(\..*)?|.*\.pem|id_rsa.*)$/;
+export async function plan(room, { paths = [], remove = [] } = {}) {
+  const R = one('SELECT * FROM rooms WHERE id=?', room); okRepo(R.repo); const base = JSON.parse(R.base || '{}'), r = await remote(R.repo, R.branch), dir = dirs.work(room), add = [], clash = [], big = [];
+  for (const f of ws.list(room, 5000)) {
+    if (paths.length ? !paths.some((p) => f.path === p || f.path.startsWith(p.replace(/\/$/, '') + '/')) : LOCAL.test(f.path)) continue;
+    if (/(^|\/)(\.env(\..*)?|.*\.pem|id_rsa.*)$/.test(f.path) && !/\.example$/.test(f.path)) continue;
+    if (f.size > 40e6) { big.push(f.path); continue; }
+    const s = blobSha(fs.readFileSync(ws.safe(room, f.path))), there = r.files[f.path]?.sha;
+    if (s === there || s === base[f.path]) continue;
+    if (there && there !== base[f.path]) clash.push(f.path);
+    add.push({ path: f.path, sha: s });
+  }
+  const del = remove.filter((p) => r.files[p] && !fs.existsSync(path.join(dir, p)));
+  return { repo: R.repo, branch: R.branch, add, del, clash, big };
+}
+export async function push(room, message, p, force = false) {
+  const R = one('SELECT * FROM rooms WHERE id=?', room);
+  if (R.repo !== p.repo || R.branch !== p.branch) throw new Error('The repo for this room changed, so I did not push.');
+  const r = await remote(p.repo, p.branch), base = JSON.parse(R.base || '{}'), tree = [];
+  const clash = p.add.filter((f) => r.files[f.path] && r.files[f.path].sha !== base[f.path] && r.files[f.path].sha !== f.sha && !p.clash.includes(f.path)); if (clash.length && !force) throw new Error(`${clash[0].path} changed on GitHub since this was prepared. Pull first.`);
+  for (const f of p.add) { const b = fs.readFileSync(ws.safe(room, f.path)); if (blobSha(b) !== f.sha) throw new Error(`${f.path} changed after you were asked. Ask for the push again.`); const x = await gh(`/repos/${p.repo}/git/blobs`, { method: 'POST', body: JSON.stringify({ content: b.toString('base64'), encoding: 'base64' }) }); tree.push({ path: f.path, mode: r.files[f.path]?.mode || '100644', type: 'blob', sha: x.sha }); }
+  for (const d of p.del) tree.push({ path: d, mode: '100644', type: 'blob', sha: null });
+  if (!tree.length) throw new Error('There was nothing new to push.');
+  const t = await gh(`/repos/${p.repo}/git/trees`, { method: 'POST', body: JSON.stringify({ base_tree: r.tree, tree }) }), c = await gh(`/repos/${p.repo}/git/commits`, { method: 'POST', body: JSON.stringify({ message, tree: t.sha, parents: [r.head] }) });
+  await gh(`/repos/${p.repo}/git/refs/heads/${okBranch(p.branch)}`, { method: 'PATCH', body: JSON.stringify({ sha: c.sha, force: false }) });
+  for (const f of p.add) base[f.path] = f.sha; for (const d of p.del) delete base[d];
+  run('UPDATE rooms SET base=? WHERE id=?', JSON.stringify(base), room); return { sha: c.sha, files: tree.length, url: `https://github.com/${p.repo}/commit/${c.sha}` };
+}

@@ -1,0 +1,33 @@
+# Oddman OS
+
+One private OS for Claude, ChatGPT and Grok, running on your own subscriptions.
+
+## Put it on Railway (from your phone)
+
+1. Railway: New Project, Deploy from GitHub repo, pick this repo.
+2. In the service, right-click or press and hold, Attach volume, mount path `/data`.
+3. Variables: add `PASSCODE` (8+ characters). Optional: `GITHUB_TOKEN`, a fine-grained token with Contents read and write on the repos you want them to touch.
+4. Settings, Networking, Generate domain. Open it in Safari, then Share, Add to Home Screen.
+5. Open Engines and connect each AI. Claude gives you a code to paste back. ChatGPT and Grok give you a code to type on their page. If ChatGPT refuses, turn on device code sign-in in its security settings.
+
+Give the service at least 2 GB of memory. More helps when several bots work at once or you import a large export.
+
+## What talks to what
+
+| Piece | What it does |
+| --- | --- |
+| `server/engines.js` | Runs the official Claude Code, Codex and Grok Build tools, unmodified, each in its own locked account |
+| `server/brain.js` | O: picks who works, queues, hands off, takes over at plan limits, keeps memory, asks for decisions |
+| `server/mcp.js` | The bridge: shared memory, library and handoffs inside; the private connector for the official apps outside |
+| `server/importer.js` | Reads the ChatGPT, Claude and Grok data exports |
+| `server/flows.js` | Scheduled chains and how much rope they get |
+| `server/github.js` | Pulls a repo in, pushes only after your yes |
+| `public/cast.js` | The four characters |
+
+## Good to know
+
+- This is built for one person. Do not let other people sign in with your plans.
+- Each room has its own folder. Every bot turn can be undone.
+- Bots can browse the web and run code inside their room. They hold no GitHub, payment or posting credentials.
+- Settings: `OWNER_NAME`, `MAX_PARALLEL` (default 3).
+- `npm test` runs the checks.

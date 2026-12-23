@@ -1,0 +1,50 @@
+import { DatabaseSync } from 'node:sqlite';
+import path from 'node:path';
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+import { DATA } from './config.js';
+
+const file = path.join(DATA, 'os.db');
+export const db = new DatabaseSync(file);
+fs.chmodSync(file, 0o600);
+db.exec(`
+PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS rooms(id TEXT PRIMARY KEY, title TEXT NOT NULL, repo TEXT DEFAULT '', branch TEXT DEFAULT '', base TEXT DEFAULT '{}', preview TEXT NOT NULL, created INTEGER, updated INTEGER, archived INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, who TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'chat', text TEXT NOT NULL DEFAULT '', meta TEXT NOT NULL DEFAULT '{}', ts INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS messages_room ON messages(room, id);
+CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, room TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, engine TEXT NOT NULL, model TEXT DEFAULT '', task TEXT NOT NULL, title TEXT DEFAULT '', status TEXT NOT NULL, depth INTEGER DEFAULT 0, auto INTEGER DEFAULT 0, voice INTEGER DEFAULT 0, flowrun TEXT DEFAULT '', step INTEGER DEFAULT 0, files TEXT DEFAULT '[]', tries INTEGER DEFAULT 0, error TEXT DEFAULT '', snap TEXT DEFAULT '', created INTEGER, started INTEGER, ended INTEGER);
+CREATE INDEX IF NOT EXISTS runs_status ON runs(status);
+CREATE TABLE IF NOT EXISTS sessions(room TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, engine TEXT NOT NULL, sid TEXT NOT NULL, seen INTEGER DEFAULT 0, PRIMARY KEY(room, engine));
+CREATE TABLE IF NOT EXISTS memories(id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT DEFAULT '', text TEXT NOT NULL, who TEXT NOT NULL, ts INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS library(id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, ext TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, ts INTEGER NOT NULL, UNIQUE(source, ext));
+CREATE TABLE IF NOT EXISTS decisions(id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, who TEXT NOT NULL, title TEXT NOT NULL, sub TEXT DEFAULT '', yes TEXT DEFAULT 'Yes', no TEXT DEFAULT 'No', action TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'open', ts INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS flows(id TEXT PRIMARY KEY, title TEXT NOT NULL, room TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, at TEXT DEFAULT '', days TEXT DEFAULT '0123456', steps TEXT NOT NULL, rope INTEGER DEFAULT 1, enabled INTEGER DEFAULT 1, last TEXT DEFAULT '', created INTEGER);
+CREATE TABLE IF NOT EXISTS flowruns(id TEXT PRIMARY KEY, flow TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE, step INTEGER DEFAULT 0, status TEXT NOT NULL, started INTEGER, ended INTEGER);
+CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, who TEXT NOT NULL, room TEXT DEFAULT '', what TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS subs(endpoint TEXT PRIMARY KEY, data TEXT NOT NULL);
+CREATE VIRTUAL TABLE IF NOT EXISTS find USING fts5(title, body, kind UNINDEXED, ref UNINDEXED, source UNINDEXED, tokenize='porter unicode61');
+`);
+
+const cache = new Map();
+const st = (sql) => { let s = cache.get(sql); if (!s) cache.set(sql, s = db.prepare(sql)); return s; };
+export const all = (sql, ...a) => st(sql).all(...a);
+export const one = (sql, ...a) => st(sql).get(...a);
+export const run = (sql, ...a) => st(sql).run(...a);
+export const tx = (f) => { db.exec('BEGIN IMMEDIATE'); try { const r = f(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
+export const kv = { get: (k, d = null) => { const r = one('SELECT v FROM kv WHERE k=?', k); return r ? JSON.parse(r.v) : d; }, set: (k, v) => run('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, JSON.stringify(v)) };
+export const uid = (n = 9) => crypto.randomBytes(n).toString('base64url').replace(/[-_]/g, 'x');
+export const secret = (k) => { let s = kv.get(k); if (!s) kv.set(k, s = crypto.randomBytes(24).toString('hex')); return s; };
+export const log = (who, room, what) => { run('INSERT INTO log(ts,who,room,what) VALUES(?,?,?,?)', Date.now(), who, room || '', String(what).slice(0, 500)); };
+
+const STOP = new Set('the and for are was were with that this from have has you your his her our can could would should what when where which who how why into about they them then than there their will just some any all get got make let not but its out use need want like one two i a an to of in on it is be do me my we at as or so if by'.split(' '));
+export function ftsQuery(q) {
+  const w = [...new Set((String(q).toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || []).filter((x) => !STOP.has(x)))].slice(0, 14);
+  return w.map((x) => `"${x}"`).join(' OR ');
+}
+export function search(q, { limit = 20, source = '', kind = '' } = {}) {
+  const m = ftsQuery(q); if (!m) return [];
+  return all(`SELECT kind, ref, source, title, snippet(find, 1, '', '', ' … ', 24) AS snip FROM find WHERE find MATCH ? AND (?='' OR source=?) AND (?='' OR kind=?) ORDER BY bm25(find, 4.0, 1.0) LIMIT ?`, m, source, source, kind, kind, limit);
+}
+export const index = (kind, ref, source, title, body) => { run('INSERT INTO find(title, body, kind, ref, source) VALUES(?,?,?,?,?)', title, body, kind, String(ref), source); };
+export const unindex = (kind, ref) => { run('DELETE FROM find WHERE kind=? AND ref=?', kind, String(ref)); };

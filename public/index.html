@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Oddman OS</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Oddman OS">
+<meta name="theme-color" content="#09090d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="os" class="night">
+<canvas id="light" aria-hidden="true"></canvas>
+<section id="now" class="v on" aria-label="Now"></section>
+<section id="room" class="v" aria-label="Room"></section>
+<section id="flows" class="v" aria-label="Flows"></section>
+<section id="library" class="v" aria-label="Library"></section>
+<section id="engines" class="v" aria-label="Engines"></section>
+<section id="call" class="v" aria-label="Group call"></section>
+<button id="scrim" data-do="closeAll" aria-label="Close"></button>
+<button id="back" class="glass top tap" style="left:14px" data-do="back" aria-label="Back"><svg width="11" height="18" viewBox="0 0 12 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2L3 9l7 7"/></svg></button>
+<button id="grid" class="glass top tap" style="right:14px" data-do="deck" aria-label="Open spaces"><span class="dots"></span></button>
+<div id="isle" class="glass solid blur"></div>
+<div id="deck" class="scroll"></div>
+<div id="who" class="tray" role="dialog" aria-label="Who takes it"></div>
+<div id="tools" class="tray" role="dialog" aria-label="Tools"><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:8px">
+<label class="tool tap"><input type="file" multiple style="position:absolute;opacity:0;width:1px;height:1px"><span style="height:50px;display:grid;place-items:center"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 17V5M8 10l5-5 5 5M5 17v4h16v-4"/></svg></span>Upload</label>
+<button class="tool tap" data-do="tool" data-a="grok|Make an image of "><canvas data-bot="grok" aria-hidden="true"></canvas>Make art</button>
+<button class="tool tap" data-do="tool" data-a="claude|Build "><canvas data-bot="claude" aria-hidden="true"></canvas>Build</button>
+<button class="tool tap" data-do="tool" data-a="chatgpt|Research "><canvas data-bot="chatgpt" aria-hidden="true"></canvas>Research</button>
+<button class="tool tap" data-do="all"><canvas data-bot="o" aria-hidden="true"></canvas>Ask everyone</button>
+<button class="tool tap" data-do="tool" data-a="o|flow"><canvas data-bot="o" data-mood="work" aria-hidden="true"></canvas>Automate</button></div></div>
+<form id="bar" class="glass solid blur" autocomplete="off"><div id="barFiles" style="display:flex;gap:6px;overflow:auto;padding:0 4px"></div><div class="in">
+<button type="button" class="ic tap" data-do="tray" data-a="tools" aria-label="Tools"><svg id="plusI" style="transition:transform .4s cubic-bezier(.3,1.5,.5,1)" width="20" height="20" viewBox="0 0 18 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 2.500v13M2.500 9h13"/></svg></button>
+<button type="button" id="barWho" class="ic tap" data-do="tray" data-a="who" aria-label="Choose who takes it"><canvas data-bot="o" data-liquid="1" aria-hidden="true" style="--s:48px"></canvas></button>
+<textarea id="ask" rows="1" placeholder="Ask anything" aria-label="Message" enterkeyhint="send"></textarea>
+<button type="button" id="mic" class="ic tap" data-do="dict" aria-label="Dictate"><svg width="17" height="19" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="1.500" width="6" height="10.500" rx="3"/><path d="M2.500 9.500a6.500 6.500 0 0 0 13 0M9 16v2.500"/></svg></button>
+<button type="button" id="talk" class="ic tap" style="background:var(--ink);color:var(--inv);width:46px;height:46px;border-radius:23px" data-do="call" aria-label="Talk out loud"><svg width="21" height="21" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M2 8.500v3M6 5.500v9M10 2.500v15M14 5.500v9M18 8.500v3"/></svg></button>
+<button type="submit" id="go" class="ic tap" aria-label="Send" hidden><svg width="19" height="19" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15V3M4 8l5-5 5 5"/></svg></button></div></form>
+<section id="sheet" role="dialog" aria-label="Details"></section>
+<div id="play"><div class="row" style="padding:calc(var(--st) + 6px) 14px 8px;gap:10px;color:#fff"><span id="playT" class="grow b cut"></span><button class="btn sm" style="background:#fff;color:#111" data-do="endPlay">Done</button></div><iframe title="Preview" sandbox="allow-scripts allow-pointer-lock allow-popups allow-forms allow-modals"></iframe></div>
+<div id="toast" role="status"></div>
+</main>
+<script src="cast.js"></script>
+<script src="light.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

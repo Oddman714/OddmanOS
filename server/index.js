@@ -1,0 +1,124 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { pipeline } from 'node:stream/promises';
+import { Transform } from 'node:stream';
+import { Worker } from 'node:worker_threads';
+import * as cfg from './config.js';
+cfg.prepare();
+const { all, one, run, kv, secret, uid, search, unindex, log } = await import('./db.js');
+const eng = await import('./engines.js'), brain = await import('./brain.js'), flows = await import('./flows.js'), mcp = await import('./mcp.js'), ws = await import('./workspace.js'), github = await import('./github.js'), push = await import('./push.js'), { bus, emit } = await import('./bus.js');
+
+const PUB = path.join(cfg.ROOT, 'public'), KEY = secret('cookie'), OK_PASS = cfg.PASSCODE.length >= 8;
+const TYPES = { html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', ico: 'image/x-icon', woff2: 'font/woff2', mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', wav: 'audio/wav', pdf: 'application/pdf', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', csv: 'text/plain; charset=utf-8', wasm: 'application/wasm', glb: 'model/gltf-binary' };
+const type = (f) => TYPES[path.extname(f).slice(1).toLowerCase()] || 'application/octet-stream';
+const eq = (a, b) => crypto.timingSafeEqual(crypto.createHash('sha256').update(String(a)).digest(), crypto.createHash('sha256').update(String(b)).digest());
+const sign = (s) => crypto.createHmac('sha256', KEY + cfg.PASSCODE).update(s).digest('base64url');
+const HTTPS = (req) => (req.headers['x-forwarded-proto'] || '').split(',')[0] === 'https';
+const authed = (req) => { if (!OK_PASS) return false; const c = /(?:^|;\s*)os=([\w-]+)\.([\w-]+)/.exec(req.headers.cookie || ''); return !!c && eq(c[2], sign(c[1])) && Number(c[1]) > Date.now(); };
+class Bad extends Error { constructor(m, s = 400) { super(m); this.status = s; } }
+const json = (res, body, status = 200, h = {}) => { const b = Buffer.from(JSON.stringify(body)); res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Content-Length': b.length, ...h }); res.end(b); };
+async function body(req, max = 1.5e6) { const a = []; let n = 0; for await (const c of req) { n += c.length; if (n > max) throw new Bad('That is too long.', 413); a.push(c); } if (!n) return {}; try { return JSON.parse(Buffer.concat(a).toString('utf8')); } catch { throw new Bad('That request was not readable.'); } }
+async function toDisk(req, max) { const f = path.join(cfg.dirs.tmp, uid(12)); let n = 0; try { await pipeline(req, new Transform({ transform(c, _, cb) { n += c.length; cb(n > max ? new Bad('That file is too large.', 413) : null, c); } }), fs.createWriteStream(f, { mode: 0o600 })); } catch (e) { fs.rmSync(f, { force: true }); throw e; } if (!n) { fs.rmSync(f, { force: true }); throw new Bad('That file was empty.'); } return f; }
+
+let fails = 0, lock = 0;
+const clients = new Map(); brain.hooks.watching = () => [...clients.values()].some((c) => c.visible);
+bus.on('event', (e) => { const s = `data: ${JSON.stringify(e)}\n\n`; for (const c of clients.values()) c.res.write(s); });
+setInterval(() => { for (const c of clients.values()) c.res.write(': hi\n\n'); }, 20000).unref();
+eng.events.on('login', (l) => emit('login', l)); eng.events.on('status', () => emit('refresh', 'engines'));
+eng.events.on('ready', (id) => { log(id, '', `${cfg.NAMES[id]} signed in`); emit('refresh', 'engines'); brain.pump(); });
+
+const midnight = () => { const c = flows.clock(); return Date.now() - c.mins * 60e3; };
+const engines = () => cfg.ENGINES.map((id) => ({ id, label: cfg.NAMES[id], ...eng.status[id], login: eng.loginView(id), today: one('SELECT count(*) AS n FROM runs WHERE engine=? AND started>?', id, midnight()).n }));
+const rooms = () => all("SELECT r.id, r.title, r.repo, r.branch, r.preview, r.updated, (SELECT who||char(31)||kind||char(31)||substr(text,1,90) FROM messages m WHERE m.room=r.id AND m.kind IN ('chat','file','note') ORDER BY m.id DESC LIMIT 1) AS tail, (SELECT group_concat(DISTINCT who) FROM messages m WHERE m.room=r.id AND who IN ('claude','chatgpt','grok')) AS bots FROM rooms r WHERE archived=0 ORDER BY updated DESC").map((r) => { const [who, kind, text] = (r.tail || '').split('\x1f'); return { ...r, tail: r.tail ? { who, text: kind === 'file' ? 'Shared a file' : text } : null, bots: r.bots ? r.bots.split(',') : [] }; });
+const origin = (req) => `${HTTPS(req) ? 'https' : 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
+const state = (req) => ({ owner: cfg.OWNER, engines: engines(), rooms: rooms(), runs: brain.running(), decisions: brain.openDecisions(), flows: flows.list(), github: github.ready(), vapid: push.publicKey, alerts: all('SELECT endpoint FROM subs').length, library: Object.fromEntries(all('SELECT source, count(*) AS n FROM library GROUP BY source').map((r) => [r.source, r.n])), memories: one('SELECT count(*) AS n FROM memories').n, noVolume: cfg.NO_VOLUME, bridge: `${origin(req)}/mcp/x/${secret('bridge')}`, drop: `${origin(req)}/in/${secret('bridge')}` });
+
+const api = {
+  'GET /state': (q, b, req) => state(req),
+  'POST /tz': (q, b) => { try { new Intl.DateTimeFormat('en-US', { timeZone: b.tz }); } catch { throw new Bad('Unknown time zone.'); } kv.set('tz', b.tz); return {}; },
+  'POST /rooms': (q, b) => ({ id: brain.createRoom(String(b.title || 'New room')) }),
+  'POST /room': (q, b) => { const r = brain.room(b.id); if (b.title) run('UPDATE rooms SET title=? WHERE id=?', String(b.title).trim().slice(0, 60) || r.title, r.id); if (b.archived) { if (one("SELECT 1 AS x FROM runs WHERE room=? AND status IN ('queued','running')", r.id)) throw new Bad('Something is still running in that room. Stop it first.'); run('UPDATE rooms SET archived=1 WHERE id=?', r.id); } emit('refresh', 'rooms'); return {}; },
+  'GET /messages': (q) => { const r = brain.room(q.get('room')); return { room: { id: r.id, title: r.title, repo: r.repo, branch: r.branch, preview: r.preview }, messages: brain.messages(r.id, Number(q.get('before')) || 1e15) }; },
+  'POST /send': (q, b) => brain.send(b.room, b),
+  'POST /stop': (q, b) => { brain.stop(b.id); return {}; },
+  'POST /retry': (q, b) => ({ id: brain.retry(b.id) }),
+  'POST /decide': async (q, b) => ({ said: await brain.decide(b.id, !!b.ok) }),
+  'POST /undo': async (q, b) => { await brain.undo(b.id); return {}; },
+  'GET /files': (q) => { const r = brain.room(q.get('room')); return { files: ws.list(r.id, 400), preview: r.preview }; },
+  'GET /search': (q) => {
+    const s = q.get('q') || '', src = q.get('source') || '';
+    if (s.trim()) return { items: search(s, { source: src, limit: 50 }).map((h) => ({ kind: h.kind, ref: h.ref, source: h.source, title: h.kind === 'memory' ? h.snip : h.title, sub: h.snip, room: h.kind === 'message' ? one('SELECT room FROM messages WHERE id=?', Number(h.ref))?.room : '' })) };
+    return { items: all("SELECT id, source, title, ts FROM library WHERE (?='' OR source=?) ORDER BY ts DESC LIMIT 60", src, src).map((r) => ({ kind: 'chat', ref: r.id, source: r.source, title: r.title, ts: r.ts })) };
+  },
+  'GET /chat': (q) => { const r = one('SELECT * FROM library WHERE id=?', Number(q.get('id')) || 0); if (!r) throw new Bad('That chat is gone.', 404); return { id: r.id, source: r.source, title: r.title, ts: r.ts, body: r.body.slice(0, 300000) }; },
+  'POST /resume': (q, b) => { const r = one('SELECT * FROM library WHERE id=?', Number(b.id) || 0); if (!r) throw new Bad('That chat is gone.', 404); const id = brain.createRoom(r.title); brain.send(id, { text: `Pick this back up: "${r.title}" (past chat id ${r.id}). Open it from the library, tell me in two or three sentences where we left off, and suggest the next step.`, to: eng.status[r.source]?.on ? r.source : 'o' }); return { id }; },
+  'GET /memory': () => ({ items: all("SELECT m.id, m.text, m.who, m.ts, m.room, r.title AS place FROM memories m LEFT JOIN rooms r ON r.id=m.room ORDER BY m.id DESC LIMIT 500") }),
+  'POST /memory': (q, b) => { if (b.remove) { run('DELETE FROM memories WHERE id=?', Number(b.remove)); unindex('memory', Number(b.remove)); emit('refresh', 'memory'); return {}; } return { id: brain.remember(b.text, 'you') }; },
+  'POST /learn': () => { const n = one('SELECT count(*) AS n FROM library').n; if (!n) throw new Bad('Bring in some past chats first.'); const who = ['claude', 'chatgpt', 'grok'].find((e) => eng.status[e].on); if (!who) throw new Bad('Connect at least one AI first.'); const id = one("SELECT id FROM rooms WHERE title='Memory' AND archived=0")?.id || brain.createRoom('Memory'); const top = all('SELECT id, source, title FROM library ORDER BY ts DESC LIMIT 300').map((r) => `${r.id}: ${r.title} (${r.source})`).join('\n'); brain.queue({ room: id, engine: who, title: 'Learning from past chats', task: `Build the team's memory from ${cfg.OWNER}'s past chats. Below are the ${Math.min(300, n)} most recent of ${n}. Open the ones most likely to hold lasting facts (projects, decisions, preferences, people, tools, style), at least 25 if there are that many. Save each durable fact with memory_save, one short sentence each, without duplicates and without anything private like passwords, health or money details. Finish with a two-sentence summary of what you learned.\n\n${top}` }); return { id }; },
+  'POST /flows': (q, b) => ({ id: flows.save(b) }), 'POST /flows/remove': (q, b) => { flows.remove(String(b.id)); return {}; }, 'POST /flows/run': (q, b) => ({ id: flows.begin(String(b.id)) }), 'POST /flows/stop': (q, b) => { flows.halt(String(b.id)); return {}; },
+  'POST /engine/login': (q, b) => eng.login(engine(b.id)), 'POST /engine/code': (q, b) => { eng.loginCode(engine(b.id), b.code || ''); return {}; }, 'POST /engine/cancel': (q, b) => { eng.cancelLogin(engine(b.id)); return {}; }, 'POST /engine/logout': async (q, b) => { await eng.logout(engine(b.id)); emit('refresh', 'engines'); return {}; }, 'POST /engine/check': async () => { await eng.checkAll(); emit('refresh', 'engines'); return {}; },
+  'GET /repos': async () => ({ repos: await github.repos() }), 'POST /pull': async (q, b) => { const r = brain.room(b.room); if (one("SELECT 1 AS x FROM runs WHERE room=? AND status='running'", r.id)) throw new Bad('Wait for the current work to finish first.'); const p = await github.pull(r.id, String(b.repo || r.repo), String(b.branch || '')); brain.say(r.id, 'o', `Brought in ${p.files} files from ${b.repo || r.repo}.`, { kind: 'note' }); emit('refresh', 'rooms'); return p; },
+  'POST /subscribe': (q, b) => { push.subscribe(b); return {}; }, 'POST /ping': async () => ({ sent: await push.notify('Oddman OS', 'Alerts are working.') }),
+  'POST /visible': (q, b) => { const c = clients.get(b.id); if (c) c.visible = !!b.on; return {}; },
+  'POST /bridge/reset': () => { kv.set('bridge', crypto.randomBytes(24).toString('hex')); return {}; },
+  'GET /log': () => ({ items: all('SELECT l.*, r.title AS place FROM log l LEFT JOIN rooms r ON r.id=l.room ORDER BY l.id DESC LIMIT 120') })
+};
+const engine = (id) => { if (!cfg.ENGINES.includes(id)) throw new Bad('Unknown AI.'); return id; };
+
+function sendFile(req, res, f, extra = {}) {
+  const s = fs.statSync(f), h = { 'Content-Type': type(f), 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff', ...extra }, tag = `"${s.size.toString(36)}-${Math.round(s.mtimeMs).toString(36)}"`; h.ETag = tag;
+  if (req.headers['if-none-match'] === tag) { res.writeHead(304, h); return res.end(); }
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (m && (m[1] || m[2])) { const a = m[1] ? +m[1] : Math.max(0, s.size - +m[2]), z = m[1] && m[2] ? Math.min(+m[2], s.size - 1) : s.size - 1; if (a > z) { res.writeHead(416, { 'Content-Range': `bytes */${s.size}` }); return res.end(); } res.writeHead(206, { ...h, 'Content-Range': `bytes ${a}-${z}/${s.size}`, 'Content-Length': z - a + 1 }); return req.method === 'HEAD' ? res.end() : fs.createReadStream(f, { start: a, end: z }).on('error', () => res.destroy()).pipe(res); }
+  res.writeHead(200, { ...h, 'Content-Length': s.size }); return req.method === 'HEAD' ? res.end() : fs.createReadStream(f).on('error', () => res.destroy()).pipe(res);
+}
+async function mcpHttp(req, res, ctx) {
+  if (req.method === 'OPTIONS') { res.writeHead(204, { Allow: 'POST, OPTIONS' }); return res.end(); }
+  if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); return res.end(); }
+  const m = await body(req, 5e6); if (process.env.MCP_LOG) console.log('mcp', ctx.engine || 'app', JSON.stringify(m).slice(0, 400)); const out = Array.isArray(m) ? (await Promise.all(m.slice(0, 20).map((x) => mcp.rpc(ctx, x)))).filter(Boolean) : await mcp.rpc(ctx, m);
+  if (!out || (Array.isArray(out) && !out.length)) { res.writeHead(202); return res.end(); } json(res, out);
+}
+const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Permissions-Policy': 'camera=(), geolocation=()', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" };
+
+async function handle(req, res) {
+  const u = new URL(req.url, 'http://x'), p = u.pathname;
+  if (p === '/health') return json(res, { ok: true });
+  if (p === '/mcp/run') { const c = brain.tokens.get((req.headers.authorization || '').replace(/^Bearer /, '')); if (!c || !/^(127\.|::1|::ffff:127\.)/.test(req.socket.remoteAddress || '')) { if (process.env.MCP_LOG) console.log('mcp denied', req.method, req.headers.authorization, req.headers['user-agent'], req.socket.remoteAddress); return json(res, { error: 'unauthorized' }, 401); } return mcpHttp(req, res, c); }
+  let m;
+  if ((m = /^\/mcp\/x\/([0-9a-f]{48})$/.exec(p)) && eq(m[1], secret('bridge'))) return mcpHttp(req, res, {});
+  if ((m = /^\/in\/([0-9a-f]{48})$/.exec(p)) && req.method === 'POST' && eq(m[1], secret('bridge'))) { const b = await body(req); const id = (b.room && one('SELECT id FROM rooms WHERE archived=0 AND (id=? OR lower(title)=lower(?))', String(b.room), String(b.room))?.id) || one("SELECT id FROM rooms WHERE title='Inbox' AND archived=0")?.id || brain.createRoom('Inbox'); brain.send(id, { text: b.text, to: b.to || 'o' }); return json(res, { ok: true, room: id }); }
+  if ((m = /^\/p\/(\w{12,40})\/(.*)$/.exec(p)) && ['GET', 'HEAD'].includes(req.method)) {
+    const r = one('SELECT id FROM rooms WHERE preview=?', m[1]); if (!r) throw new Bad('Not found', 404); let f; try { f = ws.safe(r.id, decodeURIComponent(m[2])); if (fs.statSync(f).isDirectory()) f = ws.safe(r.id, path.join(decodeURIComponent(m[2]), 'index.html')); if (!fs.statSync(f).isFile()) throw 0; } catch { throw new Bad('Not found', 404); }
+    // Anything a bot builds runs in its own locked box, away from this OS and its login.
+    return sendFile(req, res, f, { 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*', 'Content-Security-Policy': 'sandbox allow-scripts allow-pointer-lock allow-popups allow-forms allow-modals allow-downloads', 'Referrer-Policy': 'no-referrer', ...(u.searchParams.has('dl') ? { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(f))}` } : {}) });
+  }
+  if (p === '/api/hello') return json(res, { os: 1, need: !OK_PASS ? 'setup' : authed(req) ? '' : 'login', owner: cfg.OWNER });
+  if (p.startsWith('/api/')) {
+    if (req.method !== 'GET' && req.headers['x-os'] !== '1') throw new Bad('Blocked.', 403);
+    if (p === '/api/login' && req.method === 'POST') { if (Date.now() < lock) throw new Bad(`Too many tries. Wait ${Math.ceil((lock - Date.now()) / 1000)} seconds.`, 429); const b = await body(req); if (!OK_PASS || !eq(b.passcode || '', cfg.PASSCODE)) { if (++fails >= 5) lock = Date.now() + Math.min(3600e3, 15e3 * 2 ** (fails - 5)); throw new Bad('That passcode did not match.', 401); } fails = 0; const x = String(Date.now() + 90 * 864e5); return json(res, {}, 200, { 'Set-Cookie': `os=${x}.${sign(x)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${90 * 86400}${HTTPS(req) ? '; Secure' : ''}` }); }
+    if (!authed(req)) throw new Bad('Sign in again.', 401);
+    if (p === '/api/logout') return json(res, {}, 200, { 'Set-Cookie': 'os=; Path=/; HttpOnly; Max-Age=0' });
+    if (p === '/api/events') { const id = uid(); res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' }); res.write(`retry: 2000\ndata: ${JSON.stringify({ type: 'hello', data: id })}\n\n`); clients.set(id, { res, visible: true }); res.on('close', () => clients.delete(id)); return; }
+    if (p === '/api/upload' && req.method === 'PUT') { const r = brain.room(u.searchParams.get('room')), f = await toDisk(req, 300e6); try { const n = path.basename((u.searchParams.get('name') || 'file').replace(/[\\/]/g, '_')).replace(/[^\p{L}\p{N}._ -]/gu, '_').replace(/^\.+/, '') || 'file', rel = ws.unique(r.id, 'uploads/' + n); return json(res, { path: ws.put(r.id, rel, fs.readFileSync(f)) }); } finally { fs.rmSync(f, { force: true }); } }
+    if (p === '/api/import' && req.method === 'PUT') { const f = await toDisk(req, 4e9); try { const r = await new Promise((ok, no) => { const w = new Worker(new URL('./import-worker.js', import.meta.url), { workerData: { file: f }, resourceLimits: { maxOldGenerationSizeMb: 3000 } }); w.once('message', (x) => x.error ? no(new Bad(x.error)) : ok(x.ok)); w.once('error', (e) => no(new Bad(/memory|heap/i.test(e.message) ? 'That export is too big for this server size. Give the Railway service more memory and try again.' : e.message))); w.once('exit', () => no(new Bad('The import stopped early.'))); }); log('you', '', `Brought in ${r.added} past chats`); emit('refresh', 'library'); return json(res, r); } finally { fs.rmSync(f, { force: true }); } }
+    const h = api[`${req.method} ${p.slice(4)}`]; if (!h) throw new Bad('Not found', 404);
+    return json(res, (await h(u.searchParams, req.method === 'GET' ? {} : await body(req), req)) ?? {});
+  }
+  if (!['GET', 'HEAD'].includes(req.method)) throw new Bad('Not found', 404);
+  const f = path.normalize(path.join(PUB, p === '/' ? 'index.html' : decodeURIComponent(p))); if (!f.startsWith(PUB + path.sep) || !fs.statSync(f, { throwIfNoEntry: false })?.isFile()) throw new Bad('Not found', 404);
+  sendFile(req, res, f, { ...SEC, 'Cache-Control': /\.(woff2|png)$/.test(f) ? 'public, max-age=604800' : 'no-cache' });
+}
+const server = http.createServer((req, res) => { handle(req, res).catch((e) => { if (!(e instanceof Bad) && !(e instanceof URIError)) console.error(req.method, req.url.replace(/[0-9a-f]{48}/, '…'), e.message); if (res.headersSent) return res.destroy(); json(res, { error: e.code === 'ENOSPC' ? 'The server is out of storage.' : e.message || 'Something went wrong.' }, e.status || 400); }); });
+server.requestTimeout = 0; server.headersTimeout = 60000; server.keepAliveTimeout = 65000;
+
+eng.configure();
+server.listen(cfg.PORT, async () => {
+  console.log(`Oddman OS is up on ${cfg.PORT}. Data in ${cfg.DATA}.${OK_PASS ? '' : ' Set PASSCODE (8+ characters) to unlock it.'}`);
+  await eng.checkAll(); console.log(`Signed in: ${cfg.ENGINES.filter((e) => eng.status[e].on).join(', ') || 'nobody yet'}.`); emit('refresh', 'engines');
+  brain.recover(); brain.pump(); flows.tick(); setInterval(flows.tick, 20000);
+});
+setInterval(() => eng.checkAll().catch(() => {}), 30 * 60e3);
+for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { brain.shutdown(); server.close(); for (const c of clients.values()) c.res.end(); setTimeout(() => process.exit(0), 2500); });
+process.on('unhandledRejection', (e) => console.error('unhandled', e));

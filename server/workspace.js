@@ -1,0 +1,62 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { dirs, IS_ROOT, ROOM_GID } from './config.js';
+const exec = promisify(execFile);
+
+const own = (p, mode) => { if (IS_ROOT) fs.chownSync(p, 0, ROOM_GID); fs.chmodSync(p, mode); };
+export function ensure(room) {
+  const w = dirs.work(room);
+  if (!fs.existsSync(w)) { fs.mkdirSync(w, { recursive: true }); own(w, 0o2775); }
+  return w;
+}
+// Bots share these folders, so never follow a link that leads outside the room.
+export function safe(room, rel, { write = false } = {}) {
+  const base = fs.realpathSync(ensure(room)), want = path.resolve(base, String(rel || '').replace(/^\/+/, ''));
+  if (want !== base && !want.startsWith(base + path.sep)) throw new Error('That path is outside this room.');
+  if (path.relative(base, want).split(path.sep).includes('.git')) throw new Error('That folder is off limits.');
+  let probe = want; while (!fs.existsSync(probe)) { try { if (fs.lstatSync(probe).isSymbolicLink()) throw new Error('link'); } catch (e) { if (e.message === 'link') throw new Error('That path is outside this room.'); } probe = path.dirname(probe); }
+  const real = fs.realpathSync(probe);
+  if (real !== base && !real.startsWith(base + path.sep)) throw new Error('That path is outside this room.');
+  if (write) { let d = path.dirname(want); const make = []; while (!fs.existsSync(d)) { make.unshift(d); d = path.dirname(d); } for (const m of make) { fs.mkdirSync(m); own(m, 0o2775); } }
+  return want;
+}
+export function put(room, rel, data) { const f = safe(room, rel, { write: true }); if (fs.existsSync(f)) fs.unlinkSync(f); fs.writeFileSync(f, data, { flag: 'wx' }); own(f, 0o664); return path.relative(fs.realpathSync(dirs.work(room)), f); }
+export function unique(room, rel) {
+  const d = path.dirname(rel), x = path.extname(rel), b = path.basename(rel, x); let n = rel;
+  for (let i = 2; fs.existsSync(safe(room, n)); i++) n = path.join(d, `${b}-${i}${x}`);
+  return n;
+}
+const SKIP = new Set(['node_modules', '.git', '.next', '.cache', '__pycache__', '.venv']);
+export function list(room, max = 2000) {
+  const base = ensure(room), out = [];
+  const walk = (d) => { let es; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of es) { if (out.length >= max) return; if (SKIP.has(e.name)) continue; const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (e.isFile()) { try { const s = fs.statSync(f); out.push({ path: path.relative(base, f), size: s.size, ts: Math.round(s.mtimeMs) }); } catch { /* gone already */ } } } };
+  walk(base); return out.sort((a, b) => b.ts - a.ts);
+}
+
+// Undo: every bot turn is snapshotted into a history the bots cannot reach.
+const git = (room, args) => exec('git', ['-c', 'safe.directory=*', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'user.name=Oddman OS', '-c', 'user.email=os@localhost', '-c', 'commit.gpgsign=false', '-c', 'gc.auto=200', `--git-dir=${dirs.snap(room)}`, `--work-tree=${dirs.work(room)}`, ...args], { cwd: dirs.work(room), maxBuffer: 64e6, env: { PATH: process.env.PATH, HOME: dirs.tmp, GIT_CONFIG_NOSYSTEM: '1' } });
+const locks = new Map();
+const serial = (room, f) => { const p = (locks.get(room) || Promise.resolve()).then(f, f); locks.set(room, p.catch(() => {})); return p; };
+export const snapshot = (room, label) => serial(room, async () => {
+  ensure(room); const g = dirs.snap(room);
+  if (!fs.existsSync(path.join(g, 'HEAD'))) { fs.mkdirSync(g, { recursive: true }); await git(room, ['init', '-q']); fs.mkdirSync(path.join(g, 'info'), { recursive: true }); fs.writeFileSync(path.join(g, 'info', 'exclude'), [...SKIP].map((s) => s + '/').join('\n') + '\n'); }
+  await git(room, ['add', '-A']);
+  const head = await git(room, ['rev-parse', '-q', '--verify', 'HEAD']).then((r) => r.stdout.trim(), () => '');
+  const dirty = !head || (await git(room, ['diff', '--cached', '--name-only', '-z', 'HEAD'])).stdout.length > 0;
+  if (dirty) await git(room, ['commit', '-q', '--allow-empty', '--no-verify', '-m', label.slice(0, 200)]);
+  return (await git(room, ['rev-parse', 'HEAD'])).stdout.trim();
+});
+export async function changed(room, a, b) {
+  if (!a || !b || a === b) return [];
+  const o = (await git(room, ['diff', '--name-status', '--no-renames', '-z', a, b])).stdout.split('\0').filter(Boolean), r = [];
+  for (let i = 0; i + 1 < o.length; i += 2) r.push({ how: o[i][0], path: o[i + 1] });
+  return r;
+}
+export async function restore(room, commit, label) {
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('Nothing to undo there.');
+  await snapshot(room, 'Before undo');
+  await serial(room, async () => { await git(room, ['read-tree', '--reset', '-u', commit]); const base = dirs.work(room); for (const f of list(room, 5000)) { try { own(path.join(base, f.path), 0o664); } catch { /* fine */ } } const fix = (d) => { own(d, 0o2775); for (const e of fs.readdirSync(d, { withFileTypes: true })) if (e.isDirectory() && !SKIP.has(e.name)) fix(path.join(d, e.name)); }; fix(base); });
+  return snapshot(room, label);
+}
