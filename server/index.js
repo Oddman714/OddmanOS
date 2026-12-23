@@ -15,6 +15,9 @@ const TYPES = { html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8
 const type = (f) => TYPES[path.extname(f).slice(1).toLowerCase()] || 'application/octet-stream';
 const eq = (a, b) => crypto.timingSafeEqual(crypto.createHash('sha256').update(String(a)).digest(), crypto.createHash('sha256').update(String(b)).digest());
 const sign = (s) => crypto.createHmac('sha256', KEY + cfg.PASSCODE).update(s).digest('base64url');
+// Wrong passcodes are counted per visitor, so a stranger guessing cannot lock the owner out. Railway sets X-Real-IP itself.
+const gates = new Map(), flood = { n: 0, at: 0, lock: 0 };
+const tries = (req) => { const key = String(req.headers['x-real-ip'] || req.socket.remoteAddress || ''); if (gates.size > 5000) gates.clear(); let g = gates.get(key); if (!g || Date.now() - g.at > 864e5) gates.set(key, g = { key, n: 0, lock: 0 }); g.at = Date.now(); return g; };
 const HTTPS = (req) => (req.headers['x-forwarded-proto'] || '').split(',')[0] === 'https';
 const authed = (req) => { if (!OK_PASS) return false; const c = /(?:^|;\s*)os=([\w-]+)\.([\w-]+)/.exec(req.headers.cookie || ''); return !!c && eq(c[2], sign(c[1])) && Number(c[1]) > Date.now(); };
 class Bad extends Error { constructor(m, s = 400) { super(m); this.status = s; } }
@@ -22,7 +25,6 @@ const json = (res, body, status = 200, h = {}) => { const b = Buffer.from(JSON.s
 async function body(req, max = 1.5e6) { const a = []; let n = 0; for await (const c of req) { n += c.length; if (n > max) throw new Bad('That is too long.', 413); a.push(c); } if (!n) return {}; try { return JSON.parse(Buffer.concat(a).toString('utf8')); } catch { throw new Bad('That request was not readable.'); } }
 async function toDisk(req, max) { const f = path.join(cfg.dirs.tmp, uid(12)); let n = 0; try { await pipeline(req, new Transform({ transform(c, _, cb) { n += c.length; cb(n > max ? new Bad('That file is too large.', 413) : null, c); } }), fs.createWriteStream(f, { mode: 0o600 })); } catch (e) { fs.rmSync(f, { force: true }); throw e; } if (!n) { fs.rmSync(f, { force: true }); throw new Bad('That file was empty.'); } return f; }
 
-let fails = 0, lock = 0;
 const clients = new Map(); brain.hooks.watching = () => [...clients.values()].some((c) => c.visible);
 bus.on('event', (e) => { const s = `data: ${JSON.stringify(e)}\n\n`; for (const c of clients.values()) c.res.write(s); });
 setInterval(() => { for (const c of clients.values()) c.res.write(': hi\n\n'); }, 20000).unref();
@@ -101,7 +103,7 @@ async function handle(req, res) {
   if (p === '/api/hello') return json(res, { os: 1, need: !OK_PASS ? 'setup' : authed(req) ? '' : 'login', owner: cfg.OWNER });
   if (p.startsWith('/api/')) {
     if (req.method !== 'GET' && req.headers['x-os'] !== '1') throw new Bad('Blocked.', 403);
-    if (p === '/api/login' && req.method === 'POST') { if (Date.now() < lock) throw new Bad(`Too many tries. Wait ${Math.ceil((lock - Date.now()) / 1000)} seconds.`, 429); const b = await body(req); if (!OK_PASS || !eq(b.passcode || '', cfg.PASSCODE)) { if (++fails >= 5) lock = Date.now() + Math.min(3600e3, 15e3 * 2 ** (fails - 5)); throw new Bad('That passcode did not match.', 401); } fails = 0; const x = String(Date.now() + 90 * 864e5); return json(res, {}, 200, { 'Set-Cookie': `os=${x}.${sign(x)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${90 * 86400}${HTTPS(req) ? '; Secure' : ''}` }); }
+    if (p === '/api/login' && req.method === 'POST') { const gate = tries(req), until = Math.max(gate.lock, flood.lock); if (Date.now() < until) throw new Bad(`Too many tries. Wait ${Math.ceil((until - Date.now()) / 1000)} seconds.`, 429); const b = await body(req); if (!OK_PASS || !eq(b.passcode || '', cfg.PASSCODE)) { if (++gate.n >= 5) gate.lock = Date.now() + Math.min(3600e3, 15e3 * 2 ** (gate.n - 5)); if (Date.now() - flood.at > 60e3) { flood.at = Date.now(); flood.n = 0; } if (++flood.n >= 60) { flood.lock = Date.now() + 20e3; flood.n = 0; } throw new Bad('That passcode did not match.', 401); } gates.delete(gate.key); const x = String(Date.now() + 90 * 864e5); return json(res, {}, 200, { 'Set-Cookie': `os=${x}.${sign(x)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${90 * 86400}${HTTPS(req) ? '; Secure' : ''}` }); }
     if (!authed(req)) throw new Bad('Sign in again.', 401);
     if (p === '/api/logout') return json(res, {}, 200, { 'Set-Cookie': 'os=; Path=/; HttpOnly; Max-Age=0' });
     if (p === '/api/events') { const id = uid(); res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' }); res.write(`retry: 2000\ndata: ${JSON.stringify({ type: 'hello', data: id })}\n\n`); clients.set(id, { res, visible: true }); res.on('close', () => clients.delete(id)); return; }
