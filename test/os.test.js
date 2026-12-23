@@ -109,3 +109,18 @@ test('connected apps are read from each tool', async () => {
 test('voice puts misheard names right and leaves other words alone', async () => {
   const { names } = await import('../server/voice.js'); assert.equal(names('God please send the email.'), 'Claude please send the email.'); assert.equal(names('Hey cloud, push it to get hub.'), 'Hey Claude, push it to GitHub.'); assert.equal(names('Save it to the cloud.'), 'Save it to the cloud.'); assert.equal(names('Oh my god that is good'), 'Oh my god that is good'); assert.equal(names('Ask chat GPT.'), 'Ask ChatGPT.');
 });
+
+test('bots around each other: glances are read strictly', async () => {
+  const b = await import('../server/banter.js');
+  assert.deepEqual(b.parse('👍\nPASS'), { emoji: '👍' }); assert.deepEqual(b.parse('NONE\nPASS'), { emoji: '' }); assert.deepEqual(b.parse('🤔 The total is off by one.'), { emoji: '🤔', text: 'The total is off by one.' }); assert.deepEqual(b.parse('✅\nDO: fix the last row'), { emoji: '✅', todo: 'fix the last row' }); assert.deepEqual(b.parse('❤\nPASS.'), { emoji: '❤️' }); assert.deepEqual(b.parse(''), {}); assert.equal(b.emoji('💩'), '');
+  const n = Date.parse('2026-12-23T15:00:00'); assert.equal(b.back('You hit your limit. Try again in 3 days 4 hours.', n), n + 3 * 864e5 + 4 * 36e5); assert.equal(new Date(b.back('Try again at Dec 28th, 2026 9:14 AM.', n)).getDate(), 28); assert.equal(new Date(b.back('limit reached, resets 7pm', n)).getHours(), 19); assert.equal(b.back('usage limit', n), n + 36e5);
+});
+test('Grok Bot: one ticket, one answer, nothing without a ticket', async () => {
+  const g = await import('../server/grokbot.js'), mcp = await import('../server/mcp.js'), brain = await import('../server/brain.js'), room = brain.createRoom('GB'); let sent; g.io.safe = async () => {}; g.io.fetch = async (u, o) => { sent = { u, auth: o.headers.Authorization, ...JSON.parse(o.body) }; return new Response('{}', { status: 200 }); };
+  const call = (name, args) => mcp.rpc({ ext: true, engine: 'grok' }, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }).then((x) => x.result);
+  await assert.rejects(g.save({ url: 'http://x.co/a', key: 'k'.repeat(12) })); await g.save({ url: 'https://hooks.example.com/r/1', key: 'Bearer ' + 'k'.repeat(12) }); await new Promise((r) => setTimeout(r, 20)); assert.equal(sent.auth, 'Bearer ' + 'k'.repeat(12)); assert.equal(g.on(), false);
+  assert.equal((await call('files', { ticket: sent.ticket })).isError, true); await call('reply', { ticket: sent.ticket, text: 'Hello from Grok Bot' }); await new Promise((r) => setTimeout(r, 20)); assert.equal(g.on(), true);
+  assert.equal((await call('memory_search', { query: 'x', ticket: sent.ticket })).isError, true); assert.equal((await call('memory_search', { query: 'x' })).isError, true);
+  const h = g.turn({ ctx: { run: 'r1', room, engine: 'grok', depth: 0 }, prompt: 'Make a cover' }, { tool() {} }); await new Promise((r) => setTimeout(r, 20)); assert.match(sent.message, /cover/); await call('save_file', { ticket: sent.ticket, path: 'a.txt', content: 'hi' }); assert.match((await call('files', { ticket: sent.ticket })).content[0].text, /a\.txt/); assert.equal((await call('save_file', { ticket: sent.ticket, path: '../../x', content: 'no' })).isError, true); await call('reply', { ticket: sent.ticket, text: 'Done' }); assert.equal((await h.done).text, 'Done');
+  g.io.fetch = async () => new Response('', { status: 429 }); const bad = await g.turn({ ctx: { room }, prompt: 'x' }, { tool() {} }).done; assert.equal(bad.away, true); assert.match(bad.error, /hourly/); g.drop(); assert.equal(g.on(), false); assert.equal(g.tickets.size, 0);
+});

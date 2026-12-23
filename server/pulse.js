@@ -1,18 +1,17 @@
 // The project pulse: is the app behind each room deployed, answering, and healthy? Watches quietly and only speaks up when that changes.
-import dns from 'node:dns/promises';
-import net from 'node:net';
 import { all, one, run, kv, log } from './db.js';
 import * as brain from './brain.js';
 import * as github from './github.js';
+import { okSite, safe } from './net.js';
 import { emit } from './bus.js';
 import { notify } from './push.js';
 
-const cache = new Map(), inside = (ip) => { const v = ip.replace(/^::ffff:/i, ''); if (net.isIPv4(v)) { const [a, b] = v.split('.').map(Number); return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168) || a >= 224; } return /^(::1?$|f[cd]|fe[89ab]|ff)/i.test(v); };
-export const okSite = (s) => { s = String(s || '').trim(); if (!s) return ''; let u; try { u = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s); } catch { throw new Error('That web address does not look right.'); } if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.') || u.username || u.password) throw new Error('That web address does not look right.'); return u.href; };
+const cache = new Map();
+export { okSite };
 // One plain request to a public address, never to anything inside the server's own network.
 export async function knock(site) {
   const t = Date.now(); try {
-    const u = new URL(site), ips = await dns.lookup(u.hostname, { all: true }); if (ips.some((x) => inside(x.address))) return { ok: false, blocked: true, ms: 0, status: 0, note: 'That address is not public.' };
+    const u = new URL(site); try { await safe(u.href); } catch (e) { return { ok: false, blocked: /not public/.test(e.message), ms: 0, status: 0, note: e.message }; }
     const r = await fetch(u, { redirect: 'manual', headers: { 'User-Agent': 'oddman-os' }, signal: AbortSignal.timeout(15000) }); r.body?.cancel().catch(() => {}); return { ok: r.status < 400, ms: Date.now() - t, status: r.status, note: r.status < 400 ? '' : `It answered with error ${r.status}.` };
   } catch (e) { return { ok: false, ms: Date.now() - t, status: 0, note: e.name === 'TimeoutError' ? 'It took too long to answer.' : 'It did not answer.' }; }
 }

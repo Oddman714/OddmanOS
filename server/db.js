@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS library(id INTEGER PRIMARY KEY AUTOINCREMENT, source 
 CREATE TABLE IF NOT EXISTS decisions(id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, who TEXT NOT NULL, title TEXT NOT NULL, sub TEXT DEFAULT '', yes TEXT DEFAULT 'Yes', no TEXT DEFAULT 'No', action TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'open', ts INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS flows(id TEXT PRIMARY KEY, title TEXT NOT NULL, room TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, at TEXT DEFAULT '', days TEXT DEFAULT '0123456', steps TEXT NOT NULL, rope INTEGER DEFAULT 1, enabled INTEGER DEFAULT 1, last TEXT DEFAULT '', created INTEGER);
 CREATE TABLE IF NOT EXISTS flowruns(id TEXT PRIMARY KEY, flow TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE, step INTEGER DEFAULT 0, status TEXT NOT NULL, started INTEGER, ended INTEGER);
+CREATE TABLE IF NOT EXISTS reactions(message INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE, who TEXT NOT NULL, emoji TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(message, who));
 CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, who TEXT NOT NULL, room TEXT DEFAULT '', what TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS subs(endpoint TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE VIRTUAL TABLE IF NOT EXISTS find USING fts5(title, body, kind UNINDEXED, ref UNINDEXED, source UNINDEXED, tokenize='porter unicode61');
@@ -33,6 +34,7 @@ CREATE TABLE IF NOT EXISTS proposals(id INTEGER PRIMARY KEY AUTOINCREMENT, kind 
 `);
 if (!db.prepare('PRAGMA table_info(runs)').all().some((c) => c.name === 'review')) db.exec('ALTER TABLE runs ADD COLUMN review INTEGER DEFAULT 0');
 if (!db.prepare('PRAGMA table_info(rooms)').all().some((c) => c.name === 'site')) db.exec("ALTER TABLE rooms ADD COLUMN site TEXT DEFAULT ''");
+for (const [t, c, d] of [['rooms', 'talk', 'INTEGER DEFAULT 1'], ['runs', 'peek', 'INTEGER DEFAULT 0'], ['runs', 're', 'INTEGER DEFAULT 0'], ['runs', 'chain', 'INTEGER DEFAULT 0']]) if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
 
 const cache = new Map();
 const st = (sql) => { let s = cache.get(sql); if (!s) cache.set(sql, s = db.prepare(sql)); return s; };

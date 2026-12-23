@@ -3,6 +3,7 @@ import http from 'node:http';
 export const seen = [];
 const plan = (text, tools, had) => { // decide what the "model" does from the newest task
   const task = text.slice(text.lastIndexOf('Your task now:'));
+  if (/said message #|answered your message/.test(task)) { const own = /answered your message/.test(task); if (/tests banter/i.test(text)) return { say: own ? '✅\nGood catch, I will fix it.\n' : '🤔\nThe total is off by one, count the last row.' }; return { say: '👍\nPASS' }; }
   if (had) return { say: /pass it/i.test(task) ? 'Saved and handed over.' : 'All done. The tool worked.' };
   const t = (n) => tools.find((x) => x.endsWith(n));
   if (/Look back over the team/.test(task) && t('propose_rule')) return { call: t('propose_rule'), args: { text: 'Show one option first, then ask.', why: 'You undid a batch this week' } };

@@ -8,6 +8,8 @@ import * as ws from './workspace.js';
 import * as github from './github.js';
 import { emit } from './bus.js';
 import { notify } from './push.js';
+import * as banter from './banter.js';
+import * as grokbot from './grokbot.js';
 
 export const tokens = new Map();          // run token -> { run, room, engine }
 const live = new Map();                   // run id -> { stop, text, tool }
@@ -15,12 +17,12 @@ const later = new Map();                  // run id -> handoffs to start when it
 const MAX_DEPTH = 6;
 
 /* ---------- messages ---------- */
-const row = (m) => m && ({ ...m, meta: JSON.parse(m.meta) });
+const row = (m) => m && ({ ...m, meta: JSON.parse(m.meta), rx: banter.on(m.id) });
 export function say(room, who, text, { kind = 'chat', meta = {} } = {}) {
   const ts = Date.now(), r = run('INSERT INTO messages(room,who,kind,text,meta,ts) VALUES(?,?,?,?,?,?)', room, who, kind, text, JSON.stringify(meta), ts), id = Number(r.lastInsertRowid);
   run('UPDATE rooms SET updated=? WHERE id=?', ts, room);
   if (kind === 'chat' && text.length > 12) index('message', id, who, one('SELECT title FROM rooms WHERE id=?', room).title, `${NAMES[who] || who}: ${text}`);
-  const m = { id, room, who, kind, text, meta, ts }; emit('message', m); return m;
+  const m = { id, room, who, kind, text, meta, ts, rx: [] }; emit('message', m); return m;
 }
 export const edit = (id, meta) => { run('UPDATE messages SET meta=? WHERE id=?', JSON.stringify(meta), id); emit('message', row(one('SELECT * FROM messages WHERE id=?', id))); };
 export const messages = (room, before = 1e15, n = 60) => all('SELECT * FROM messages WHERE room=? AND id<? ORDER BY id DESC LIMIT ?', room, before, n).reverse().map(row);
@@ -44,65 +46,81 @@ const FIT = {
   chatgpt: /\b(research|plan|compare|review|test|explain|find out|analy[sz]e|summari[sz]e|market|price|pricing|strategy|why|how|idea|ideas|brainstorm|name|names)\b/i
 };
 export function pick(text, roomId) {
-  const on = ENGINES.filter((e) => eng.status[e].on); if (!on.length) return null;
+  let on = ENGINES.filter((e) => eng.status[e].on); if (!on.length) return null; const up = on.filter((e) => !eng.resting(e)); if (up.length) on = up;
   const score = Object.fromEntries(on.map((e) => [e, (text.match(new RegExp(FIT[e].source, 'gi')) || []).length]));
   const best = [...on].sort((a, b) => score[b] - score[a])[0]; if (score[best] > 0) return best;
   const last = one("SELECT who FROM messages WHERE room=? AND kind='chat' AND who IN ('claude','chatgpt','grok') ORDER BY id DESC LIMIT 1", roomId)?.who;
   return on.includes(last) ? last : on[0];
 }
 const MENTION = { claude: 'claude', chatgpt: 'chatgpt', gpt: 'chatgpt', chat: 'chatgpt', grok: 'grok' };
-export function send(roomId, { text = '', to = 'o', model = '', files = [], voice = false } = {}) {
+export function send(roomId, { text = '', to = 'o', model = '', files = [], voice = false, re = 0 } = {}) {
   const r = room(roomId); text = String(text).trim().slice(0, 40000);
   files = files.filter((f) => typeof f === 'string').slice(0, 10).map((f) => path.relative(fs.realpathSync(ws.ensure(roomId)), ws.safe(roomId, f)));
   if (!text && !files.length) throw new Error('Type something first.');
-  const m = say(roomId, 'you', text, { meta: { files, to } });
+  hush(roomId); const q = re ? one('SELECT id, who, text FROM messages WHERE id=? AND room=?', Number(re), roomId) : null;
+  const m = say(roomId, 'you', text, { meta: { files, to, ...(q ? { re: { id: q.id, who: q.who, text: q.text.slice(0, 140) } } : {}) } }); if (q && to === 'o' && ENGINES.includes(q.who) && eng.status[q.who].on) to = q.who;
   const at = [...new Set([...text.matchAll(/(?:^|\s)@(claude|chatgpt|gpt|chat|grok|all|everyone)\b/gi)].map((x) => x[1].toLowerCase()))];
   let who = at.some((x) => x === 'all' || x === 'everyone') ? ENGINES : at.map((x) => MENTION[x]);
   const auto = !who.length && to === 'o';
   if (!who.length) who = to === 'all' ? ENGINES : ENGINES.includes(to) ? [to] : [pick(text, roomId)];
-  const all3 = who.length > 1; if (all3) who = who.filter((e) => eng.status[e].on);
+  const all3 = who.length > 1; if (all3) { who = who.filter((e) => eng.status[e].on); const up = who.filter((e) => !eng.resting(e)); if (up.length) who = up; }
   if (!who.length || !who[0]) { say(roomId, 'o', 'Nobody is signed in yet. Open Engines and connect one, then send that again.', { kind: 'note' }); return m; }
   if (!all3 && !eng.status[who[0]].on) { say(roomId, 'o', `${NAMES[who[0]]} is not signed in yet. Connect it in Engines, or pick someone else.`, { kind: 'note' }); return m; }
-  who.forEach((e, i) => queue({ room: roomId, engine: e, model: who.length === 1 ? model : '', task: text || 'Look at the files I just added.', files, auto, voice, title: text.slice(0, 80) || 'Look at files', group: all3 && i > 0 }));
+  who.forEach((e, i) => queue({ room: roomId, engine: e, model: who.length === 1 ? model : '', task: q ? `(Replying to #${q.id} from ${NAMES[q.who] || q.who}: "${q.text.slice(0, 300)}") ${text}` : text || 'Look at the files I just added.', files, auto, voice, chain: m.id, title: text.slice(0, 80) || 'Look at files', group: all3 && i > 0 }));
   if (/^New (room|chat)$/.test(r.title) && text) { run('UPDATE rooms SET title=? WHERE id=?', text.replace(/\s+/g, ' ').slice(0, 34), roomId); emit('refresh', 'rooms'); }
   return m;
 }
 
 /* ---------- queue ---------- */
-export function queue({ room: roomId, engine, model = '', task, title = '', depth = 0, auto = false, voice = false, flowrun = '', step = 0, files = [], group = false, review = 0 }) {
+export function queue({ room: roomId, engine, model = '', task, title = '', depth = 0, auto = false, voice = false, flowrun = '', step = 0, files = [], group = false, review = 0, peek = 0, re = 0, chain = 0 }) {
   const id = uid(12); if (group) task += '\n\n(Everyone was asked. Build on or disagree with what your teammates already said above, and do not repeat them.)';
-  run("INSERT INTO runs(id,room,engine,model,task,title,status,depth,auto,voice,flowrun,step,files,created,review) VALUES(?,?,?,?,?,?,'queued',?,?,?,?,?,?,?,?)", id, roomId, engine, model, task, title || task.slice(0, 80), depth, +auto, +voice, flowrun, step, JSON.stringify(files), Date.now(), +!!review);
+  run("INSERT INTO runs(id,room,engine,model,task,title,status,depth,auto,voice,flowrun,step,files,created,review,peek,re,chain) VALUES(?,?,?,?,?,?,'queued',?,?,?,?,?,?,?,?,?,?,?)", id, roomId, engine, model, task, title || task.slice(0, 80), depth, +auto, Number(voice) || 0, flowrun, step, JSON.stringify(files), Date.now(), +!!review, peek, re, chain);
   emit('runs', running()); setImmediate(pump); return id;
 }
-export const running = () => all("SELECT r.id, r.room, r.engine, r.title, r.status, r.started, m.title AS place FROM runs r JOIN rooms m ON m.id=r.room WHERE r.status IN ('queued','running') ORDER BY r.created").map((r) => ({ ...r, text: live.get(r.id)?.text || '', tool: live.get(r.id)?.tool || '', steps: live.get(r.id)?.steps?.slice(-4).map((s) => s[0]) || [], count: live.get(r.id)?.steps?.length || 0, secs: r.started ? Math.round((Date.now() - r.started) / 1000) : 0 }));
+export const running = () => all("SELECT r.id, r.room, r.engine, r.title, r.status, r.started, r.peek, m.title AS place FROM runs r JOIN rooms m ON m.id=r.room WHERE r.status IN ('queued','running') ORDER BY r.created").map((r) => ({ ...r, text: live.get(r.id)?.text || '', tool: live.get(r.id)?.tool || '', steps: live.get(r.id)?.steps?.slice(-4).map((s) => s[0]) || [], count: live.get(r.id)?.steps?.length || 0, secs: r.started ? Math.round((Date.now() - r.started) / 1000) : 0 }));
 let stopping = false;
 export function pump() {
   if (stopping) return;
   const busy = all("SELECT room, engine FROM runs WHERE status='running'"), rooms = new Set(busy.map((b) => b.room)), cap = Number(process.env.MAX_PARALLEL || 3); let n = busy.length;
   for (const r of all("SELECT * FROM runs WHERE status='queued' ORDER BY created, rowid")) { if (n >= cap) break; if (rooms.has(r.room)) continue; rooms.add(r.room); n++; start(r).catch((e) => { console.error('run failed', e); finish(r, { error: e.message }); }); }
 }
+// He spoke, so anyone who was only glancing at the last message stops.
+export function hush(roomId) { for (const r of all("SELECT * FROM runs WHERE room=? AND peek>0 AND status IN ('queued','running')", roomId)) stop(r.id); }
+const line = (m) => `[#${m.id} ${NAMES[m.who] || m.who}] ${m.kind === 'file' ? `shared ${m.meta.path}${m.text ? ': ' + m.text : ''}` : m.text.slice(0, 3000)}${m.meta.re ? ` (replying to #${m.meta.re.id})` : ''}${m.meta.files?.length ? ` (files: ${m.meta.files.join(', ')})` : ''}${m.rx?.length ? ` (reactions: ${m.rx.map((x) => `${NAMES[x.who] || x.who} ${x.emoji}`).join(', ')})` : ''}`;
+function glance(r) {
+  const m = row(one('SELECT * FROM messages WHERE id=?', r.re)), rows = all("SELECT * FROM messages WHERE room=? AND kind IN ('chat','pass','file') ORDER BY id DESC LIMIT 14", r.room).reverse().map(row), R = one('SELECT title FROM rooms WHERE id=?', r.room);
+  return `Group chat: ${R.title}. Now: ${new Date().toLocaleString('en-US', { timeZone: kv.get('tz', 'America/New_York'), dateStyle: 'full', timeStyle: 'short' })}.\n\n${rows.map(line).join('\n').slice(-9000)}\n\nYour task now: ${banter.ask(r.engine, m, { voice: r.voice, own: r.peek === 2 })}`;
+}
+export const when = (t) => new Date(t).toLocaleString('en-US', { timeZone: kv.get('tz', 'America/New_York'), ...(t - Date.now() > 20 * 36e5 ? { weekday: 'long' } : {}), hour: 'numeric', minute: '2-digit' });
 function brief(r, seen, fresh) {
   const rows = all("SELECT * FROM messages WHERE room=? AND id>? AND kind IN ('chat','pass','file','note') ORDER BY id DESC LIMIT ?", r.room, seen, fresh ? 30 : 40).reverse().map(row).filter((m) => m.who !== r.engine || fresh);
-  const talk = rows.map((m) => `[${NAMES[m.who] || m.who}] ${m.kind === 'file' ? `shared ${m.meta.path}${m.text ? ': ' + m.text : ''}` : m.text.slice(0, 3000)}${m.meta.files?.length ? ` (files: ${m.meta.files.join(', ')})` : ''}`).join('\n').slice(-16000);
+  const talk = rows.map(line).join('\n').slice(-16000), last = one("SELECT max(ended) AS t FROM runs WHERE room=? AND engine=? AND peek=0 AND status<>'queued'", r.room, r.engine)?.t || 0;
+  const felt = fresh ? '' : all('SELECT x.who, x.emoji, m.id, m.text FROM reactions x JOIN messages m ON m.id=x.message WHERE m.room=? AND m.who=? AND x.ts>? ORDER BY x.ts DESC LIMIT 8', r.room, r.engine, last).map((x) => `${NAMES[x.who] || x.who} reacted ${x.emoji} to your #${x.id}: "${x.text.replace(/\s+/g, ' ').slice(0, 90)}"`).join('\n');
+  const mates = ENGINES.filter((e) => e !== r.engine).map((e) => `${NAMES[e]} (${!eng.status[e].on ? 'not signed in' : eng.resting(e) ? `at its plan limit until ${when(eng.resting(e))}` : 'here'})`).join(', ');
   const mem = all("SELECT text, room FROM memories WHERE room='' OR room=? ORDER BY (room<>'') DESC, id DESC LIMIT 60", r.room), hits = search(r.task, { limit: 5 }).filter((h) => h.kind === 'chat' || h.kind === 'memory');
   const known = [...new Set([...hits.filter((h) => h.kind === 'memory').map((h) => one('SELECT text FROM memories WHERE id=?', Number(h.ref))?.text).filter(Boolean), ...mem.map((m) => m.text)])].join('\n- ').slice(0, 4500);
   const old = hits.filter((h) => h.kind === 'chat').map((h) => `- "${h.title}" (${h.source}, id ${h.ref})`).join('\n'), files = ws.list(r.room, 40).map((f) => f.path).join(', ').slice(0, 1800), R = one('SELECT * FROM rooms WHERE id=?', r.room), house = hooks.rules();
   return [`Project room: ${R.title}${R.repo ? `. Linked GitHub repo: ${R.repo} (${R.branch})` : ''}. Now: ${new Date().toLocaleString('en-US', { timeZone: kv.get('tz', 'America/New_York'), dateStyle: 'full', timeStyle: 'short' })}.`,
-    house.length && `House rules ${NAMES.you} approved, follow these:\n- ${house.join('\n- ')}`, known && `What the team remembers:\n- ${known}`, old && `Past chats that may help (open with library_open):\n${old}`, files && `Files here, newest first: ${files}`, talk && `${fresh ? 'The conversation so far' : 'New since your last turn'}:\n${talk}`,
-    `Your task now: ${r.task}`, r.voice ? 'This is a live voice call. Answer in one or two short spoken sentences, with no lists, links or code.' : ''].filter(Boolean).join('\n\n');
+    house.length && `House rules ${NAMES.you} approved, follow these:\n- ${house.join('\n- ')}`, known && `What the team remembers:\n- ${known}`, old && `Past chats that may help (open with library_open):\n${old}`, files && `Files here, newest first: ${files}`, `Teammates: ${mates}.`, felt && `Reactions to you since your last turn:\n${felt}`, talk && `${fresh ? 'The conversation so far' : 'New since your last turn'}:\n${talk}`,
+    `Your task now: ${r.task}`, r.voice ? `This is a live voice call${r.voice > 1 ? ' with the whole team listening' : ''}. Talk like a person on the phone: one or two short sentences, contractions, your own personality, and a natural back and forth. No lists, links, code, emoji or file names unless asked. If you need to go and do something, say so in a few words first.` : ''].filter(Boolean).join('\n\n');
 }
 async function start(r) {
   run("UPDATE runs SET status='running', started=?, tries=tries+1 WHERE id=?", Date.now(), r.id);
-  const t0 = Date.now(), cwd = ws.ensure(r.room), token = uid(24); live.set(r.id, { text: '', tool: '', stop: null, steps: [] }); tokens.set(token, { run: r.id, room: r.room, engine: r.engine, depth: r.depth, review: !!r.review }); later.set(r.id, []);
+  const t0 = Date.now(), cwd = ws.ensure(r.room), token = uid(24); live.set(r.id, { text: '', tool: '', stop: null, steps: [] }); tokens.set(token, { run: r.id, room: r.room, engine: r.engine, depth: r.depth, review: !!r.review, peek: !!r.peek }); later.set(r.id, []);
   emit('runs', running());
+  if (r.peek) { // one quick look at a teammate's message, no files, no session
+    const L = live.get(r.id), h = eng.turn(r.engine, { id: r.id, prompt: glance(r), peek: true, cwd, images: [], token, model: '' }, { text() {}, tool() {}, limit() {} }), cap = setTimeout(() => h.stop(), r.voice ? 25000 : 90000); L.stop = h.stop; if (L.cancel) h.stop(); const out = await h.done; clearTimeout(cap); tokens.delete(token); return finish(r, out);
+  }
   const before = await ws.snapshot(r.room, `Before ${NAMES[r.engine]}`); run('UPDATE runs SET snap=? WHERE id=?', before, r.id);
   let ses = one('SELECT * FROM sessions WHERE room=? AND engine=?', r.room, r.engine), out;
-  const top = one('SELECT max(id) AS m FROM messages WHERE room=?', r.room).m || 0, images = JSON.parse(r.files).filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f)).map((f) => path.join(cwd, f));
+  let away = false; const top = one('SELECT max(id) AS m FROM messages WHERE room=?', r.room).m || 0, images = JSON.parse(r.files).filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f)).map((f) => path.join(cwd, f));
   for (let k = 0; k < 2; k++) {
     if (live.get(r.id)?.cancel) { out = { stopped: true }; break; }
     let last = 0; const L = live.get(r.id), beat = (f) => { const n = Date.now(); if (f || n - last > 90) { last = n; emit('live', { id: r.id, room: r.room, engine: r.engine, text: L.text.slice(-6000), tool: L.tool, steps: L.steps.slice(-4).map((s) => s[0]), count: L.steps.length }); } };
-    const h = eng.turn(r.engine, { id: r.id, prompt: brief(r, ses?.seen || 0, !ses), model: r.model, sid: ses?.sid, cwd, images, token }, { text: (t) => { L.text = t; L.tool = ''; beat(); }, tool: (t) => { L.tool = t; const p = L.steps[L.steps.length - 1]; if (p?.[0] === t) p[2]++; else if (L.steps.length < 200) L.steps.push([t, Date.now(), 1]); beat(true); }, limit: (i) => { if (i) { eng.status[r.engine].limit = { status: i.status, resets: i.resetsAt || 0, type: i.rateLimitType || '', used: i.utilization ?? null }; emit('refresh', 'engines'); } } });
-    L.stop = h.stop; if (L.cancel) h.stop(); out = await h.done;
+    const viaBot = r.engine === 'grok' && grokbot.on() && !r.review && (!r.voice || !eng.status.grok.direct) && !away, model = r.model || (r.voice && r.engine === 'claude' ? 'sonnet' : '');
+    const h = (viaBot ? (a, b) => grokbot.turn({ ...a, prompt: brief(r, 0, true), ctx: tokens.get(token) }, b) : (a, b) => eng.turn(r.engine, a, b))({ id: r.id, prompt: viaBot ? '' : brief(r, ses?.seen || 0, !ses), model, sid: ses?.sid, cwd, images, token }, { text: (t) => { L.text = t; L.tool = ''; beat(); }, tool: (t) => { L.tool = t; const p = L.steps[L.steps.length - 1]; if (p?.[0] === t) p[2]++; else if (L.steps.length < 200) L.steps.push([t, Date.now(), 1]); beat(true); }, limit: (i) => { if (i) { eng.status[r.engine].limit = { status: i.status, resets: i.resetsAt || 0, type: i.rateLimitType || '', used: i.utilization ?? null }; emit('refresh', 'engines'); } } });
+    L.stop = h.stop; if (L.cancel) h.stop(); out = await h.done; if (viaBot && out.text) out.bot = true;
+    if (out.away && eng.status.grok.direct) { away = true; say(r.room, 'o', `${out.error} The quick Grok is answering instead.`, { kind: 'note' }); k--; continue; }
     if (out.lost && ses) { run('DELETE FROM sessions WHERE room=? AND engine=?', r.room, r.engine); ses = null; L.text = ''; continue; }
     break;
   }
@@ -115,33 +133,63 @@ async function start(r) {
 const MEDIA = /\.(png|jpe?g|webp|gif|svg|mp4|webm|mp3|wav|html?|pdf|md|csv|zip|xlsx|docx|pptx)$/i;
 function finish(r, out = {}, { before = '', after = '', diff = [] } = {}) {
   if (stopping) return; // a restart picks this run back up
+  if (out.limit) eng.rest(r.engine, banter.back(out.error)); else if (!out.error && !out.stopped && eng.status[r.engine].rest) eng.rest(r.engine, 0);
+  if (r.peek) return glanced(r, out);
   const passes = later.get(r.id) || [], end = Date.now(), trail = live.get(r.id)?.steps || [], t0 = one('SELECT started FROM runs WHERE id=?', r.id)?.started; live.delete(r.id); later.delete(r.id); for (const [k, w] of waiting) if (w.run === r.id) letGo(k);
   const ok = !out.error && !out.stopped, text = (out.text || '').trim();
   run('UPDATE runs SET status=?, error=?, ended=? WHERE id=?', out.stopped ? 'stopped' : ok ? 'done' : 'failed', out.error || '', Date.now(), r.id);
-  const made = diff.filter((d) => d.how !== 'D' && !d.path.startsWith('uploads/')), meta = { run: r.id, ...(diff.length ? { changed: diff.length, undo: before } : {}), ...(r.voice ? { voice: true } : {}), ...(trail.length ? { steps: trail.slice(-40).map((s, i, a) => [s[0], Math.max(0, Math.round(((a[i + 1]?.[1] || end) - s[1]) / 1000)), s[2]]), count: trail.length, secs: Math.max(1, Math.round((end - (t0 || trail[0][1])) / 1000)) } : {}) };
-  if (text) say(r.room, r.engine, text, { meta }); else if (ok && diff.length) say(r.room, r.engine, 'Done.', { meta });
+  const made = diff.filter((d) => d.how !== 'D' && !d.path.startsWith('uploads/')), meta = { run: r.id, ...(diff.length ? { changed: diff.length, undo: before } : {}), ...(r.voice ? { voice: true } : {}), ...(out.bot ? { bot: true } : {}), ...(trail.length ? { steps: trail.slice(-40).map((s, i, a) => [s[0], Math.max(0, Math.round(((a[i + 1]?.[1] || end) - s[1]) / 1000)), s[2]]), count: trail.length, secs: Math.max(1, Math.round((end - (t0 || trail[0][1])) / 1000)) } : {}) };
+  const said = text ? say(r.room, r.engine, text, { meta }) : null; if (said) { /* the team hears it below */ } else if (ok && diff.length) say(r.room, r.engine, 'Done.', { meta });
   for (const f of made.filter((d) => MEDIA.test(d.path)).slice(0, 6)) say(r.room, r.engine, '', { kind: 'file', meta: { path: f.path, isNew: f.how === 'A' } });
   log(r.engine, r.room, out.stopped ? `Stopped: ${r.title}` : ok ? `Finished: ${r.title}${diff.length ? ` (${diff.length} files)` : ''}` : `Hit a problem: ${out.error}`);
   let moved = false;
   if (!ok && !out.stopped) {
     if (out.auth) { eng.status[r.engine].on = false; eng.check(r.engine).then(() => emit('refresh', 'engines')); }
-    const next = out.limit || out.auth ? ENGINES.find((e) => e !== r.engine && eng.status[e].on && !one("SELECT 1 AS x FROM runs WHERE room=? AND engine=? AND task=? AND status='failed' AND ended>?", r.room, e, r.task, Date.now() - 36e5)) : null;
+    const next = out.limit || out.auth ? ENGINES.find((e) => e !== r.engine && eng.status[e].on && !eng.resting(e) && !one("SELECT 1 AS x FROM runs WHERE room=? AND engine=? AND task=? AND status='failed' AND ended>?", r.room, e, r.task, Date.now() - 36e5)) : null;
     if (next && (r.auto || r.flowrun || r.depth)) { say(r.room, 'o', `${NAMES[r.engine]} ${out.limit ? 'hit its plan limit' : 'needs signing in again'}, so ${NAMES[next]} is taking over.`, { kind: 'note' }); queue({ room: r.room, engine: next, task: r.task, title: r.title, depth: r.depth, auto: true, voice: !!r.voice, flowrun: r.flowrun, step: r.step, files: JSON.parse(r.files), review: r.review }); moved = true; }
-    else say(r.room, 'o', out.limit ? `${NAMES[r.engine]} hit its plan limit. Try again later, or hand this to someone else.` : out.auth ? `${NAMES[r.engine]} needs you to sign in again. Open Engines.` : `${NAMES[r.engine]} ran into a problem: ${out.error.slice(0, 280)}`, { kind: 'note', meta: { retry: r.id } });
+    else say(r.room, 'o', out.limit ? `${NAMES[r.engine]} is at its plan limit until about ${when(eng.resting(r.engine) || Date.now() + 36e5)}. ${ENGINES.some((e) => e !== r.engine && eng.status[e].on && !eng.resting(e)) ? 'Someone else can take this one.' : ''}`.trim() : out.auth ? `${NAMES[r.engine]} needs you to sign in again. Open Engines.` : `${NAMES[r.engine]} ran into a problem: ${out.error.slice(0, 280)}`, { kind: 'note', meta: { retry: r.id } });
   }
   if (ok) for (const p of passes) queue({ room: r.room, engine: p.to, task: p.task, title: p.task.slice(0, 80), depth: r.depth + 1, auto: true, voice: !!r.voice, flowrun: r.flowrun, step: r.step });
   emit('ended', { id: r.id, room: r.room, engine: r.engine, ok }); emit('runs', running());
   if (r.flowrun && !moved && !(ok && passes.length)) hooks.flowStep(r, ok, out.stopped);
   const idle = !one("SELECT 1 AS x FROM runs WHERE room=? AND status IN ('queued','running')", r.room);
+  if (said && ok && idle && !r.review && !r.flowrun && r.depth < 3) gather(r, said);
   if (r.review && !moved) hooks.reviewDone(r, ok);
   if (idle && !r.review && !r.flowrun && !r.voice && !out.stopped && !hooks.watching()) notify(`${NAMES[r.engine]} in ${one('SELECT title FROM rooms WHERE id=?', r.room).title}`, ok ? text || 'Finished.' : 'Needs a look.', `/#room-${r.room}`).catch(() => {});
   setImmediate(pump);
 }
+/* ---------- the group chat side of it ---------- */
+const talks = (roomId) => !!one('SELECT talk FROM rooms WHERE id=?', roomId)?.talk;
+function gather(r, m) { // everyone else gets a look at what was just said
+  if (!talks(r.room) || m.text.length < 12 || r.voice === 1) return;
+  for (const e of banter.audience(r.engine)) queue({ room: r.room, engine: e, task: `Look at #${m.id}`, title: `Reading ${NAMES[r.engine]}`, depth: r.depth, voice: r.voice, peek: 1, re: m.id, chain: r.chain });
+}
+function glanced(r, out) {
+  live.delete(r.id); later.delete(r.id); const a = out.error || out.stopped ? {} : banter.parse(out.text), m = one('SELECT * FROM messages WHERE id=?', r.re);
+  run('UPDATE runs SET status=?, error=?, ended=? WHERE id=?', out.stopped ? 'stopped' : out.error ? 'failed' : 'done', out.error || '', Date.now(), r.id);
+  if (m && a.emoji) { banter.mark(m.id, r.engine, a.emoji); emit('message', row(m)); }
+  if (m && a.text) {
+    const s = say(r.room, r.engine, a.text, { meta: { run: r.id, re: { id: m.id, who: m.who, text: m.text.slice(0, 140) }, ...(r.voice ? { voice: true } : {}) } });
+    // The author hears it and may answer once. After that it is his turn, so two bots can never go round in circles.
+    if (r.peek === 1 && ENGINES.includes(m.who) && banter.audience(r.engine).includes(m.who)) queue({ room: r.room, engine: m.who, task: `Look at #${s.id}`, title: `Reading ${NAMES[r.engine]}`, depth: r.depth, voice: r.voice, peek: 2, re: s.id, chain: r.chain });
+  }
+  if (a.todo && r.peek === 2) queue({ room: r.room, engine: r.engine, task: `${NAMES[m.who]} pointed something out in #${m.id}: "${m.text.slice(0, 500)}". You decided to act on it: ${a.todo}`, title: a.todo.slice(0, 80), depth: r.depth + 1, auto: true, voice: r.voice, chain: r.chain });
+  emit('ended', { id: r.id, room: r.room, engine: r.engine, ok: !out.error }); emit('runs', running()); setImmediate(pump);
+}
+const second = new Map(); // a short pause after his reaction, so a slip of the thumb costs nothing
+export function react(id, who, x, wait = 3000) {
+  const m = row(one('SELECT * FROM messages WHERE id=?', Number(id))); if (!m || (who !== 'you' && m.who === who)) throw new Error('You can only react to someone else\'s message.'); const e = banter.mark(m.id, who, x); emit('message', row(one('SELECT * FROM messages WHERE id=?', m.id)));
+  if (who === 'you') { clearTimeout(second.get(m.id)); if (banter.ASKS[e] && ENGINES.includes(m.who) && eng.status[m.who].on) second.set(m.id, setTimeout(() => { second.delete(m.id); if (banter.on(m.id).some((y) => y.who === 'you' && y.emoji === e)) { hush(m.room); queue({ room: m.room, engine: m.who, task: `${NAMES.you} reacted ${e} to your message #${m.id}: "${m.text.slice(0, 600)}". He ${banter.ASKS[e]}`, title: `Your ${e}`, chain: m.id }); } }, wait)); }
+  return { emoji: e };
+}
+export function weigh(id) { const m = one('SELECT * FROM messages WHERE id=?', Number(id)); if (!m) throw new Error('That message is gone.'); const who = banter.audience(m.who); if (!who.length) throw new Error('Nobody else is free right now.'); for (const e of who) queue({ room: m.room, engine: e, task: `${NAMES.you} wants your honest take on ${m.who === 'you' ? 'his own message' : `${NAMES[m.who]}'s message`} #${m.id}: "${m.text.slice(0, 2000)}". Say what is right, what is wrong or missing, and what you would do instead, in two or three sentences. Check facts before you claim them.`, title: 'Second opinion', depth: 3, chain: m.id }); return { asked: who.map((e) => NAMES[e]) }; }
+export const setTalk = (id, on) => { const r = room(id); run('UPDATE rooms SET talk=? WHERE id=?', +!!on, r.id); if (!on) hush(r.id); emit('refresh', 'rooms'); };
+
 export const hooks = { flowStep() {}, watching: () => false, rules: () => [], reviewDone() {} };
 export function stop(id) { const r = one('SELECT * FROM runs WHERE id=?', String(id)); if (!r) return; if (r.status === 'queued') { finish(r, { stopped: true }); return; } const l = live.get(id); if (l) { l.cancel = true; l.stop?.(); } }
 export function retry(id) { const r = one("SELECT * FROM runs WHERE id=? AND status IN ('failed','stopped')", String(id)); if (!r) throw new Error('That one is not waiting for a retry.'); return queue({ room: r.room, engine: r.engine, model: r.model, task: r.task, title: r.title, depth: r.depth, auto: !!r.auto, files: JSON.parse(r.files), review: r.review }); }
 export function pass(ctx, to, task) {
-  if (!ENGINES.includes(to)) throw new Error('Pass to claude, chatgpt or grok.'); if (to === ctx.engine) throw new Error('You cannot pass work to yourself.'); if (!eng.status[to].on) throw new Error(`${NAMES[to]} is not signed in right now, so finish this yourself or tell ${NAMES.you}.`);
+  if (!ENGINES.includes(to)) throw new Error('Pass to claude, chatgpt or grok.'); if (to === ctx.engine) throw new Error('You cannot pass work to yourself.'); if (!eng.status[to].on) throw new Error(`${NAMES[to]} is not signed in right now, so finish this yourself or tell ${NAMES.you}.`); if (eng.resting(to)) throw new Error(`${NAMES[to]} is at its plan limit until ${when(eng.resting(to))}. Finish this yourself.`);
   if (ctx.depth >= MAX_DEPTH) throw new Error('This has been handed over enough times. Finish it yourself.'); const l = later.get(ctx.run); if (!l) throw new Error('Your turn has ended.'); if (l.length >= 3) throw new Error('Three handoffs per turn is the limit.');
   l.push({ to, task: String(task).slice(0, 6000) }); say(ctx.room, ctx.engine, String(task).slice(0, 400), { kind: 'pass', meta: { from: ctx.engine, to } });
 }
@@ -180,6 +228,7 @@ export async function undo(messageId) {
 /* ---------- restart ---------- */
 export function recover() {
   for (const d of all("SELECT id, action FROM decisions WHERE status='open'")) if (JSON.parse(d.action).type === 'tool') run("UPDATE decisions SET status='gone' WHERE id=?", d.id);
+  run("UPDATE runs SET status='stopped' WHERE peek>0 AND status IN ('queued','running')");
   for (const r of all("SELECT * FROM runs WHERE status='running'")) { if (r.tries < 2) run("UPDATE runs SET status='queued', task=? WHERE id=?", r.task.startsWith('(You were cut off') ? r.task : `(You were cut off by a restart partway through. Check what is already done, then finish.) ${r.task}`, r.id); else { run("UPDATE runs SET status='failed', error='Interrupted twice by a restart.' WHERE id=?", r.id); if (r.flowrun) hooks.flowStep(r, false, false); } }
 }
 export function shutdown() { stopping = true; for (const l of live.values()) l.stop?.(); }

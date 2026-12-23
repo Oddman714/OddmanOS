@@ -8,7 +8,7 @@ import { Worker } from 'node:worker_threads';
 import * as cfg from './config.js';
 cfg.prepare();
 const { all, one, run, kv, secret, uid, search, unindex, log } = await import('./db.js');
-const eng = await import('./engines.js'), conn = await import('./connections.js'), voice = await import('./voice.js'), { kit } = await import('./kit.js'), brain = await import('./brain.js'), flows = await import('./flows.js'), mcp = await import('./mcp.js'), ws = await import('./workspace.js'), github = await import('./github.js'), growth = await import('./growth.js'), pulse = await import('./pulse.js'), { checkup, firstLight } = await import('./checkup.js'), push = await import('./push.js'), { bus, emit } = await import('./bus.js');
+const eng = await import('./engines.js'), conn = await import('./connections.js'), voice = await import('./voice.js'), { kit } = await import('./kit.js'), grokbot = await import('./grokbot.js'), brain = await import('./brain.js'), flows = await import('./flows.js'), mcp = await import('./mcp.js'), ws = await import('./workspace.js'), github = await import('./github.js'), growth = await import('./growth.js'), pulse = await import('./pulse.js'), { checkup, firstLight } = await import('./checkup.js'), push = await import('./push.js'), { bus, emit } = await import('./bus.js');
 
 const PUB = path.join(cfg.ROOT, 'public'), KEY = secret('cookie'), OK_PASS = cfg.PASSCODE.length >= 8;
 const TYPES = { html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', ico: 'image/x-icon', woff2: 'font/woff2', mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', wav: 'audio/wav', pdf: 'application/pdf', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', csv: 'text/plain; charset=utf-8', wasm: 'application/wasm', glb: 'model/gltf-binary' };
@@ -32,8 +32,8 @@ eng.events.on('login', (l) => emit('login', l)); eng.events.on('status', () => e
 eng.events.on('ready', (id) => { log(id, '', `${cfg.NAMES[id]} signed in`); emit('refresh', 'engines'); brain.pump(); });
 
 const midnight = () => { const c = flows.clock(); return Date.now() - c.mins * 60e3; };
-const engines = () => cfg.ENGINES.map((id) => ({ id, label: cfg.NAMES[id], ...eng.status[id], login: eng.loginView(id), today: one('SELECT count(*) AS n FROM runs WHERE engine=? AND started>?', id, midnight()).n }));
-const rooms = () => all("SELECT r.id, r.title, r.repo, r.branch, r.site, r.preview, r.updated, (SELECT who||char(31)||kind||char(31)||substr(text,1,90) FROM messages m WHERE m.room=r.id AND m.kind IN ('chat','file','note') ORDER BY m.id DESC LIMIT 1) AS tail, (SELECT group_concat(DISTINCT who) FROM messages m WHERE m.room=r.id AND who IN ('claude','chatgpt','grok')) AS bots FROM rooms r WHERE archived=0 ORDER BY updated DESC").map((r) => { const [who, kind, text] = (r.tail || '').split('\x1f'); return { ...r, tail: r.tail ? { who, text: kind === 'file' ? 'Shared a file' : text } : null, bots: r.bots ? r.bots.split(',') : [] }; });
+const engines = () => cfg.ENGINES.map((id) => ({ id, label: cfg.NAMES[id], ...eng.status[id], rest: eng.resting(id), back: eng.resting(id) ? brain.when(eng.resting(id)) : '', bot: id === 'grok' && grokbot.on(), login: eng.loginView(id), today: one('SELECT count(*) AS n FROM runs WHERE engine=? AND started>?', id, midnight()).n }));
+const rooms = () => all("SELECT r.id, r.title, r.repo, r.branch, r.site, r.talk, r.preview, r.updated, (SELECT who||char(31)||kind||char(31)||substr(text,1,90) FROM messages m WHERE m.room=r.id AND m.kind IN ('chat','file','note') ORDER BY m.id DESC LIMIT 1) AS tail, (SELECT group_concat(DISTINCT who) FROM messages m WHERE m.room=r.id AND who IN ('claude','chatgpt','grok')) AS bots FROM rooms r WHERE archived=0 ORDER BY updated DESC").map((r) => { const [who, kind, text] = (r.tail || '').split('\x1f'); return { ...r, tail: r.tail ? { who, text: kind === 'file' ? 'Shared a file' : text } : null, bots: r.bots ? r.bots.split(',') : [] }; });
 const origin = (req) => `${HTTPS(req) ? 'https' : 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
 const state = (req) => ({ owner: cfg.OWNER, engines: engines(), rooms: rooms(), runs: brain.running(), decisions: brain.openDecisions(), flows: flows.list(), skills: growth.skills(), ideas: growth.proposals().length, pulse: pulse.states(), github: github.ready(), vapid: push.publicKey, alerts: all('SELECT endpoint FROM subs').length, library: Object.fromEntries(all('SELECT source, count(*) AS n FROM library GROUP BY source').map((r) => [r.source, r.n])), memories: one('SELECT count(*) AS n FROM memories').n, noVolume: cfg.NO_VOLUME, voice: voice.ready() ? voice.picks() : null, gated: eng.gated.on, bridge: `${origin(req)}/mcp/x/${secret('bridge')}`, drop: `${origin(req)}/in/${secret('bridge')}` });
 
@@ -48,9 +48,11 @@ const api = {
   'POST /send': (q, b) => brain.send(b.room, b),
   'POST /stop': (q, b) => { brain.stop(b.id); return {}; },
   'POST /retry': (q, b) => ({ id: brain.retry(b.id) }),
+  'POST /react': (q, b) => brain.react(b.id, 'you', b.emoji), 'POST /weigh': (q, b) => brain.weigh(b.id), 'POST /talk': (q, b) => { brain.setTalk(b.room, b.on); return {}; },
+  'POST /grokbot': (q, b) => grokbot.save(b), 'POST /grokbot/test': () => grokbot.test(), 'POST /grokbot/drop': () => { grokbot.drop(); return {}; },
   'POST /github/login': () => github.signIn(), 'POST /github/cancel': () => { github.signStop(); return {}; }, 'POST /github/logout': () => { github.signOut(); return {}; },
   'POST /voice/warm': () => voice.warm(), 'POST /voice/pick': (q, b) => voice.choose(b),
-  'GET /apps': async () => ({ ...conn.view(), github: github.how(), kit: await kit() }), 'POST /apps/look': () => conn.look(),
+  'GET /apps': async (q, b, req) => ({ ...conn.view(), grokbot: grokbot.view(origin(req)), github: github.how(), kit: await kit() }), 'POST /apps/look': () => conn.look(),
   'POST /decide': async (q, b) => ({ said: await brain.decide(b.id, !!b.ok) }),
   'POST /undo': async (q, b) => { await brain.undo(b.id); return {}; },
   'GET /files': (q) => { const r = brain.room(q.get('room')); return { files: ws.list(r.id, 400), preview: r.preview }; },
@@ -99,11 +101,12 @@ async function handle(req, res) {
   if (p === '/gate' && req.method === 'POST') { // asked by the official tools before every connected-app action
     const c = brain.tokens.get((req.headers.authorization || '').replace(/^Bearer /, '')); if (!c || !/^(127\.|::1|::ffff:127\.)/.test(req.socket.remoteAddress || '')) return json(res, { allow: false, reason: 'This action is not part of a live task, so it did not run.' }, 401);
     const b = await body(req, 5e6), d = conn.describe(b.tool, b.input); if (d.safe) { log(c.engine, c.room, `Looked in ${d.app}: ${d.act}`); return json(res, { allow: true }); }
-    if (c.review) return json(res, { allow: false, reason: 'Reviews only read. Nothing was changed.' });
+    if (c.review || c.peek) return json(res, { allow: false, reason: 'This turn only reads. Nothing was changed.' });
     const h = brain.hold(c, { title: d.title, sub: d.sub }); res.on('close', () => { if (!res.writableEnded) brain.letGo(h.id); }); const ok = await h.answer; log(c.engine, c.room, `${ok ? 'Did' : 'Did not'} ${d.act} in ${d.app}`);
     return json(res, ok ? { allow: true } : { allow: false, reason: `${cfg.NAMES.you} said no, so this did not run. Do not try it another way.` });
   }
   let m;
+  if ((m = /^\/mcp\/g\/([0-9a-f]{48})$/.exec(p)) && eq(m[1], secret('grokbot-link'))) return mcpHttp(req, res, { ext: true, engine: 'grok' });
   if ((m = /^\/mcp\/x\/([0-9a-f]{48})$/.exec(p)) && eq(m[1], secret('bridge'))) return mcpHttp(req, res, {});
   if ((m = /^\/in\/([0-9a-f]{48})$/.exec(p)) && req.method === 'POST' && eq(m[1], secret('bridge'))) { const b = await body(req); await ready; const id = (b.room && one('SELECT id FROM rooms WHERE archived=0 AND (id=? OR lower(title)=lower(?))', String(b.room), String(b.room))?.id) || one("SELECT id FROM rooms WHERE title='Inbox' AND archived=0")?.id || brain.createRoom('Inbox'); brain.send(id, { text: b.text, to: b.to || 'o' }); return json(res, { ok: true, room: id }); }
   if ((m = /^\/p\/(\w{12,40})\/(.*)$/.exec(p)) && ['GET', 'HEAD'].includes(req.method)) {

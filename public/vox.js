@@ -15,20 +15,24 @@ window.Vox = (() => {
   function close() { frame = null; cut(); for (const t of mic?.getTracks() || []) t.stop(); mic = null; try { node?.disconnect(); } catch { /* gone */ } node = null; try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch { /* fine */ } }
   function pcm(parts, rate) { let n = 0; for (const p of parts) n += p.length; const x = new Float32Array(n); let at = 0; for (const p of parts) { x.set(p, at); at += p.length; } const k = rate / 16000, m = Math.floor(n / k), o = new Int16Array(m); for (let i = 0; i < m; i++) { const a = Math.floor(i * k), b = Math.max(a + 1, Math.floor((i + 1) * k)); let s = 0; for (let j = a; j < b; j++) s += x[j] || 0; o[i] = Math.max(-1, Math.min(1, s / (b - a))) * 32767; } return o.buffer; }
   // Listens for one thing said. Learns the room's own noise first, so a fan or a TV does not count as talking.
-  function listen({ level = () => {}, began = () => {}, done, quiet = 850, most = 45 }) {
-    let floor = .006, on = false, run = 0, still = 0, keep = [], over = false; const ms = (n) => n / ctx.sampleRate * 1000;
+  function listen({ level = () => {}, began = () => {}, done, pre = null, quiet = 850, most = 45 }) {
+    let floor = .006, on = !!pre, run = 0, still = 0, keep = pre ? [...pre] : [], over = false; const ms = (n) => n / ctx.sampleRate * 1000;
     const end = (send) => { if (over) return; over = true; if (frame === f) frame = null; level(0); done(send && on ? pcm(keep, ctx.sampleRate) : null); };
     const f = (x) => {
       let s = 0; for (const v of x) s += v * v; const r = Math.sqrt(s / x.length), t = Math.max(.011, floor * 2.6), loud = r > (on ? t * .7 : t); if (!on && !loud) floor = floor * .94 + r * .06; level(Math.min(1, Math.max(0, r - floor) * 9)); keep.push(x);
       if (!on) { run = loud ? run + ms(x.length) : 0; if (keep.length > 26) keep.shift(); if (run > 90) { on = true; still = 0; began(); } return; }
       still = loud ? 0 : still + ms(x.length); if (still > quiet || ms(keep.length * 1024) > most * 1000) end(true);
     };
-    frame = f; return { finish: () => end(true), stop: () => end(false) };
+    frame = f; if (on) began(); return { finish: () => end(true), stop: () => end(false) };
   }
-  async function play(data, level = () => {}) {
+  // While a bot talks, this learns how loud its own voice comes back through the microphone, and only a clearly louder voice counts as cutting in.
+  function guard(barge) { let peak = .012, t = 0, loud = 0; const pre = []; return (x) => { let s = 0; for (const v of x) s += v * v; const r = Math.sqrt(s / x.length), ms = x.length / ctx.sampleRate * 1000; t += ms; pre.push(x); if (pre.length > 34) pre.shift(); if (t < 500) { peak = Math.min(.03, Math.max(peak, r)); } if (r > Math.max(.035, peak * 1.9)) { loud += ms; if (loud > 240) { frame = null; barge([...pre]); } } else { loud = Math.max(0, loud - ms); peak = Math.max(peak * .999, Math.min(r, peak * 1.25)); } }; }
+  async function play(data, level = () => {}, { began = () => {}, barge = null } = {}) {
     await wake(); const b = await ctx.decodeAudioData(data); cut();
-    return new Promise((ok) => { const s = ctx.createBufferSource(), a = ctx.createAnalyser(), d = new Uint8Array(256); a.fftSize = 512; s.buffer = b; s.connect(a); a.connect(ctx.destination); let raf, over = false; const end = () => { if (over) return; over = true; cancelAnimationFrame(raf); clearTimeout(g); level(0); if (playing?.s === s) playing = null; ok(); }, g = setTimeout(end, b.duration * 1000 + 1500); const look = () => { a.getByteTimeDomainData(d); let m = 0; for (const v of d) m += Math.abs(v - 128); level(Math.min(1, m / d.length / 17)); raf = requestAnimationFrame(look); }; s.onended = end; playing = { s, end }; s.start(); look(); });
+    return new Promise((ok) => { const s = ctx.createBufferSource(), a = ctx.createAnalyser(), d = new Uint8Array(256); a.fftSize = 512; s.buffer = b; s.connect(a); a.connect(ctx.destination); let raf, over = false; const end = () => { if (over) return; over = true; cancelAnimationFrame(raf); clearTimeout(g); level(0); if (playing?.s === s) playing = null; ok(); }, g = setTimeout(end, b.duration * 1000 + 1500); const look = () => { a.getByteTimeDomainData(d); let m = 0; for (const v of d) m += Math.abs(v - 128); level(Math.min(1, m / d.length / 17)); raf = requestAnimationFrame(look); }; s.onended = end; playing = { s, end }; s.start(); frame = barge && mic ? guard(barge) : frame; began(b.duration); look(); });
   }
   function cut() { const p = playing; playing = null; if (p) { try { p.s.onended = null; p.s.stop(); } catch { /* done */ } p.end(); } }
-  return { can, wake, open, close, listen, play, cut, live: () => mic?.getAudioTracks()[0]?.readyState === 'live' };
+  // Listens for him while the next line is still being made, so nothing he says in between is lost.
+  const watch = (barge) => { if (mic) frame = guard(barge); };
+  return { watch, can, wake, open, close, listen, play, cut, live: () => mic?.getAudioTracks()[0]?.readyState === 'live' };
 })();

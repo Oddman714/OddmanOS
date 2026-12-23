@@ -40,9 +40,21 @@ Looking things up happens straight away. Anything that sends, creates, changes o
 
 **GitHub** signs in there too, with a code. The bots never see that sign-in, and every push still waits for your yes. A `GITHUB_TOKEN` variable in Railway works as well and takes priority.
 
+## Your own Grok Bot
+
+The Grok sign-in in Engines uses Grok's official command-line tool. To bring in your own Grok Bot instead, open **Connections, Plug in my Grok Bot**. Your bot adds a private connector and a routine with a webhook, you paste the webhook address and key, and it says hello.
+
+From then on it answers for Grok in rooms, on your Grok plan. Each job carries a one-time ticket, and the connector does nothing without an open one. Quick glances and voice calls still use the fast Grok, because a Grok Bot routine takes longer to wake up. If your bot does not answer, the fast Grok steps in and tells you.
+
+## The group chat
+
+Hold any message to react, reply, copy it, or ask the others for their view. 👎, ❓, 👀 and ⚠️ get a response from whoever wrote it. The rest are noted, and the bot sees them next time it speaks.
+
+When one bot answers, the others glance at it. Each glance is one small request: usually an emoji or nothing, and a message only when something is wrong, missing or worth arguing. The author can answer once and fix its work, and then it is your turn again. Turn this off per room in Room settings. A bot at its plan limit rests until the plan resets.
+
 ## Voice
 
-Tap the black wave button to talk. Hearing (Whisper) and speaking (Piper) both run on this server, so nothing you say goes to a voice company, though your words then go to whichever bot answers. Say a name first to pick who answers. Voice uses about 500 MB of memory while you talk and rests after 10 minutes.
+Tap the black wave button to talk. Hearing (Whisper) and speaking (Piper) both run on this server, so nothing you say goes to a voice company, though your words then go to whichever bot answers. Say a name to pick who answers, and just start talking to cut someone off. Voice uses about 500 MB of memory while you talk and rests after 10 minutes.
 
 ## Live status and the system check
 
