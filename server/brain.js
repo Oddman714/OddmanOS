@@ -69,9 +69,9 @@ export function send(roomId, { text = '', to = 'o', model = '', files = [], voic
 }
 
 /* ---------- queue ---------- */
-export function queue({ room: roomId, engine, model = '', task, title = '', depth = 0, auto = false, voice = false, flowrun = '', step = 0, files = [], group = false }) {
+export function queue({ room: roomId, engine, model = '', task, title = '', depth = 0, auto = false, voice = false, flowrun = '', step = 0, files = [], group = false, review = 0 }) {
   const id = uid(12); if (group) task += '\n\n(Everyone was asked. Build on or disagree with what your teammates already said above, and do not repeat them.)';
-  run("INSERT INTO runs(id,room,engine,model,task,title,status,depth,auto,voice,flowrun,step,files,created) VALUES(?,?,?,?,?,?,'queued',?,?,?,?,?,?,?)", id, roomId, engine, model, task, title || task.slice(0, 80), depth, +auto, +voice, flowrun, step, JSON.stringify(files), Date.now());
+  run("INSERT INTO runs(id,room,engine,model,task,title,status,depth,auto,voice,flowrun,step,files,created,review) VALUES(?,?,?,?,?,?,'queued',?,?,?,?,?,?,?,?)", id, roomId, engine, model, task, title || task.slice(0, 80), depth, +auto, +voice, flowrun, step, JSON.stringify(files), Date.now(), +!!review);
   emit('runs', running()); setImmediate(pump); return id;
 }
 export const running = () => all("SELECT r.id, r.room, r.engine, r.title, r.status, r.started, m.title AS place FROM runs r JOIN rooms m ON m.id=r.room WHERE r.status IN ('queued','running') ORDER BY r.created").map((r) => ({ ...r, text: live.get(r.id)?.text || '', tool: live.get(r.id)?.tool || '' }));
@@ -86,14 +86,14 @@ function brief(r, seen, fresh) {
   const talk = rows.map((m) => `[${NAMES[m.who] || m.who}] ${m.kind === 'file' ? `shared ${m.meta.path}${m.text ? ': ' + m.text : ''}` : m.text.slice(0, 3000)}${m.meta.files?.length ? ` (files: ${m.meta.files.join(', ')})` : ''}`).join('\n').slice(-16000);
   const mem = all("SELECT text, room FROM memories WHERE room='' OR room=? ORDER BY (room<>'') DESC, id DESC LIMIT 60", r.room), hits = search(r.task, { limit: 5 }).filter((h) => h.kind === 'chat' || h.kind === 'memory');
   const known = [...new Set([...hits.filter((h) => h.kind === 'memory').map((h) => one('SELECT text FROM memories WHERE id=?', Number(h.ref))?.text).filter(Boolean), ...mem.map((m) => m.text)])].join('\n- ').slice(0, 4500);
-  const old = hits.filter((h) => h.kind === 'chat').map((h) => `- "${h.title}" (${h.source}, id ${h.ref})`).join('\n'), files = ws.list(r.room, 40).map((f) => f.path).join(', ').slice(0, 1800), R = one('SELECT * FROM rooms WHERE id=?', r.room);
+  const old = hits.filter((h) => h.kind === 'chat').map((h) => `- "${h.title}" (${h.source}, id ${h.ref})`).join('\n'), files = ws.list(r.room, 40).map((f) => f.path).join(', ').slice(0, 1800), R = one('SELECT * FROM rooms WHERE id=?', r.room), house = hooks.rules();
   return [`Project room: ${R.title}${R.repo ? `. Linked GitHub repo: ${R.repo} (${R.branch})` : ''}. Now: ${new Date().toLocaleString('en-US', { timeZone: kv.get('tz', 'America/New_York'), dateStyle: 'full', timeStyle: 'short' })}.`,
-    known && `What the team remembers:\n- ${known}`, old && `Past chats that may help (open with library_open):\n${old}`, files && `Files here, newest first: ${files}`, talk && `${fresh ? 'The conversation so far' : 'New since your last turn'}:\n${talk}`,
+    house.length && `House rules ${NAMES.you} approved, follow these:\n- ${house.join('\n- ')}`, known && `What the team remembers:\n- ${known}`, old && `Past chats that may help (open with library_open):\n${old}`, files && `Files here, newest first: ${files}`, talk && `${fresh ? 'The conversation so far' : 'New since your last turn'}:\n${talk}`,
     `Your task now: ${r.task}`, r.voice ? 'This is a live voice call. Answer in one or two short spoken sentences, with no lists, links or code.' : ''].filter(Boolean).join('\n\n');
 }
 async function start(r) {
   run("UPDATE runs SET status='running', started=?, tries=tries+1 WHERE id=?", Date.now(), r.id);
-  const t0 = Date.now(), cwd = ws.ensure(r.room), token = uid(24); live.set(r.id, { text: '', tool: '', stop: null }); tokens.set(token, { run: r.id, room: r.room, engine: r.engine, depth: r.depth }); later.set(r.id, []);
+  const t0 = Date.now(), cwd = ws.ensure(r.room), token = uid(24); live.set(r.id, { text: '', tool: '', stop: null }); tokens.set(token, { run: r.id, room: r.room, engine: r.engine, depth: r.depth, review: !!r.review }); later.set(r.id, []);
   emit('runs', running());
   const before = await ws.snapshot(r.room, `Before ${NAMES[r.engine]}`); run('UPDATE runs SET snap=? WHERE id=?', before, r.id);
   let ses = one('SELECT * FROM sessions WHERE room=? AND engine=?', r.room, r.engine), out;
@@ -126,19 +126,20 @@ function finish(r, out = {}, { before = '', after = '', diff = [] } = {}) {
   if (!ok && !out.stopped) {
     if (out.auth) { eng.status[r.engine].on = false; eng.check(r.engine).then(() => emit('refresh', 'engines')); }
     const next = out.limit || out.auth ? ENGINES.find((e) => e !== r.engine && eng.status[e].on && !one("SELECT 1 AS x FROM runs WHERE room=? AND engine=? AND task=? AND status='failed' AND ended>?", r.room, e, r.task, Date.now() - 36e5)) : null;
-    if (next && (r.auto || r.flowrun || r.depth)) { say(r.room, 'o', `${NAMES[r.engine]} ${out.limit ? 'hit its plan limit' : 'needs signing in again'}, so ${NAMES[next]} is taking over.`, { kind: 'note' }); queue({ room: r.room, engine: next, task: r.task, title: r.title, depth: r.depth, auto: true, voice: !!r.voice, flowrun: r.flowrun, step: r.step, files: JSON.parse(r.files) }); moved = true; }
+    if (next && (r.auto || r.flowrun || r.depth)) { say(r.room, 'o', `${NAMES[r.engine]} ${out.limit ? 'hit its plan limit' : 'needs signing in again'}, so ${NAMES[next]} is taking over.`, { kind: 'note' }); queue({ room: r.room, engine: next, task: r.task, title: r.title, depth: r.depth, auto: true, voice: !!r.voice, flowrun: r.flowrun, step: r.step, files: JSON.parse(r.files), review: r.review }); moved = true; }
     else say(r.room, 'o', out.limit ? `${NAMES[r.engine]} hit its plan limit. Try again later, or hand this to someone else.` : out.auth ? `${NAMES[r.engine]} needs you to sign in again. Open Engines.` : `${NAMES[r.engine]} ran into a problem: ${out.error.slice(0, 280)}`, { kind: 'note', meta: { retry: r.id } });
   }
   if (ok) for (const p of passes) queue({ room: r.room, engine: p.to, task: p.task, title: p.task.slice(0, 80), depth: r.depth + 1, auto: true, voice: !!r.voice, flowrun: r.flowrun, step: r.step });
   emit('ended', { id: r.id, room: r.room, engine: r.engine, ok }); emit('runs', running());
   if (r.flowrun && !moved && !(ok && passes.length)) hooks.flowStep(r, ok, out.stopped);
   const idle = !one("SELECT 1 AS x FROM runs WHERE room=? AND status IN ('queued','running')", r.room);
-  if (idle && !r.flowrun && !r.voice && !out.stopped && !hooks.watching()) notify(`${NAMES[r.engine]} in ${one('SELECT title FROM rooms WHERE id=?', r.room).title}`, ok ? text || 'Finished.' : 'Needs a look.', `/#room-${r.room}`).catch(() => {});
+  if (r.review && !moved) hooks.reviewDone(r, ok);
+  if (idle && !r.review && !r.flowrun && !r.voice && !out.stopped && !hooks.watching()) notify(`${NAMES[r.engine]} in ${one('SELECT title FROM rooms WHERE id=?', r.room).title}`, ok ? text || 'Finished.' : 'Needs a look.', `/#room-${r.room}`).catch(() => {});
   setImmediate(pump);
 }
-export const hooks = { flowStep() {}, watching: () => false };
+export const hooks = { flowStep() {}, watching: () => false, rules: () => [], reviewDone() {} };
 export function stop(id) { const r = one('SELECT * FROM runs WHERE id=?', String(id)); if (!r) return; if (r.status === 'queued') { finish(r, { stopped: true }); return; } const l = live.get(id); if (l) { l.cancel = true; l.stop?.(); } }
-export function retry(id) { const r = one("SELECT * FROM runs WHERE id=? AND status IN ('failed','stopped')", String(id)); if (!r) throw new Error('That one is not waiting for a retry.'); return queue({ room: r.room, engine: r.engine, model: r.model, task: r.task, title: r.title, depth: r.depth, auto: !!r.auto, files: JSON.parse(r.files) }); }
+export function retry(id) { const r = one("SELECT * FROM runs WHERE id=? AND status IN ('failed','stopped')", String(id)); if (!r) throw new Error('That one is not waiting for a retry.'); return queue({ room: r.room, engine: r.engine, model: r.model, task: r.task, title: r.title, depth: r.depth, auto: !!r.auto, files: JSON.parse(r.files), review: r.review }); }
 export function pass(ctx, to, task) {
   if (!ENGINES.includes(to)) throw new Error('Pass to claude, chatgpt or grok.'); if (to === ctx.engine) throw new Error('You cannot pass work to yourself.'); if (!eng.status[to].on) throw new Error(`${NAMES[to]} is not signed in right now, so finish this yourself or tell ${NAMES.you}.`);
   if (ctx.depth >= MAX_DEPTH) throw new Error('This has been handed over enough times. Finish it yourself.'); const l = later.get(ctx.run); if (!l) throw new Error('Your turn has ended.'); if (l.length >= 3) throw new Error('Three handoffs per turn is the limit.');

@@ -26,6 +26,13 @@ CREATE TABLE IF NOT EXISTS subs(endpoint TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE VIRTUAL TABLE IF NOT EXISTS find USING fts5(title, body, kind UNINDEXED, ref UNINDEXED, source UNINDEXED, tokenize='porter unicode61');
 `);
 
+db.exec(`
+CREATE TABLE IF NOT EXISTS skills(id TEXT PRIMARY KEY, title TEXT NOT NULL, who TEXT NOT NULL, task TEXT NOT NULL, uses INTEGER DEFAULT 0, created INTEGER);
+CREATE TABLE IF NOT EXISTS rules(id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, why TEXT DEFAULT '', ts INTEGER);
+CREATE TABLE IF NOT EXISTS proposals(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, text TEXT NOT NULL, why TEXT DEFAULT '', data TEXT DEFAULT '{}', status TEXT DEFAULT 'open', ts INTEGER);
+`);
+if (!db.prepare('PRAGMA table_info(runs)').all().some((c) => c.name === 'review')) db.exec('ALTER TABLE runs ADD COLUMN review INTEGER DEFAULT 0');
+
 const cache = new Map();
 const st = (sql) => { let s = cache.get(sql); if (!s) cache.set(sql, s = db.prepare(sql)); return s; };
 export const all = (sql, ...a) => st(sql).all(...a);

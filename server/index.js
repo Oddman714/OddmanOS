@@ -8,7 +8,7 @@ import { Worker } from 'node:worker_threads';
 import * as cfg from './config.js';
 cfg.prepare();
 const { all, one, run, kv, secret, uid, search, unindex, log } = await import('./db.js');
-const eng = await import('./engines.js'), brain = await import('./brain.js'), flows = await import('./flows.js'), mcp = await import('./mcp.js'), ws = await import('./workspace.js'), github = await import('./github.js'), push = await import('./push.js'), { bus, emit } = await import('./bus.js');
+const eng = await import('./engines.js'), brain = await import('./brain.js'), flows = await import('./flows.js'), mcp = await import('./mcp.js'), ws = await import('./workspace.js'), github = await import('./github.js'), growth = await import('./growth.js'), push = await import('./push.js'), { bus, emit } = await import('./bus.js');
 
 const PUB = path.join(cfg.ROOT, 'public'), KEY = secret('cookie'), OK_PASS = cfg.PASSCODE.length >= 8;
 const TYPES = { html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', ico: 'image/x-icon', woff2: 'font/woff2', mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', wav: 'audio/wav', pdf: 'application/pdf', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', csv: 'text/plain; charset=utf-8', wasm: 'application/wasm', glb: 'model/gltf-binary' };
@@ -33,7 +33,7 @@ const midnight = () => { const c = flows.clock(); return Date.now() - c.mins * 6
 const engines = () => cfg.ENGINES.map((id) => ({ id, label: cfg.NAMES[id], ...eng.status[id], login: eng.loginView(id), today: one('SELECT count(*) AS n FROM runs WHERE engine=? AND started>?', id, midnight()).n }));
 const rooms = () => all("SELECT r.id, r.title, r.repo, r.branch, r.preview, r.updated, (SELECT who||char(31)||kind||char(31)||substr(text,1,90) FROM messages m WHERE m.room=r.id AND m.kind IN ('chat','file','note') ORDER BY m.id DESC LIMIT 1) AS tail, (SELECT group_concat(DISTINCT who) FROM messages m WHERE m.room=r.id AND who IN ('claude','chatgpt','grok')) AS bots FROM rooms r WHERE archived=0 ORDER BY updated DESC").map((r) => { const [who, kind, text] = (r.tail || '').split('\x1f'); return { ...r, tail: r.tail ? { who, text: kind === 'file' ? 'Shared a file' : text } : null, bots: r.bots ? r.bots.split(',') : [] }; });
 const origin = (req) => `${HTTPS(req) ? 'https' : 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
-const state = (req) => ({ owner: cfg.OWNER, engines: engines(), rooms: rooms(), runs: brain.running(), decisions: brain.openDecisions(), flows: flows.list(), github: github.ready(), vapid: push.publicKey, alerts: all('SELECT endpoint FROM subs').length, library: Object.fromEntries(all('SELECT source, count(*) AS n FROM library GROUP BY source').map((r) => [r.source, r.n])), memories: one('SELECT count(*) AS n FROM memories').n, noVolume: cfg.NO_VOLUME, bridge: `${origin(req)}/mcp/x/${secret('bridge')}`, drop: `${origin(req)}/in/${secret('bridge')}` });
+const state = (req) => ({ owner: cfg.OWNER, engines: engines(), rooms: rooms(), runs: brain.running(), decisions: brain.openDecisions(), flows: flows.list(), skills: growth.skills(), ideas: growth.proposals().length, github: github.ready(), vapid: push.publicKey, alerts: all('SELECT endpoint FROM subs').length, library: Object.fromEntries(all('SELECT source, count(*) AS n FROM library GROUP BY source').map((r) => [r.source, r.n])), memories: one('SELECT count(*) AS n FROM memories').n, noVolume: cfg.NO_VOLUME, bridge: `${origin(req)}/mcp/x/${secret('bridge')}`, drop: `${origin(req)}/in/${secret('bridge')}` });
 
 const api = {
   'GET /state': (q, b, req) => state(req),
@@ -63,6 +63,8 @@ const api = {
   'POST /subscribe': (q, b) => { push.subscribe(b); return {}; }, 'POST /ping': async () => ({ sent: await push.notify('Oddman OS', 'Alerts are working.') }),
   'POST /visible': (q, b) => { const c = clients.get(b.id); if (c) c.visible = !!b.on; return {}; },
   'POST /bridge/reset': () => { kv.set('bridge', crypto.randomBytes(24).toString('hex')); return {}; },
+  'POST /skills': (q, b) => ({ id: growth.saveSkill(b) }), 'POST /skills/remove': (q, b) => { growth.dropSkill(b.id); return {}; }, 'POST /skills/run': (q, b) => ({ room: growth.runSkill(b) }), 'GET /skills/draft': (q) => growth.draftSkill(q.get('run')),
+  'GET /review': () => ({ ...growth.settings(), ideas: growth.proposals(), rules: growth.rules() }), 'POST /review': (q, b) => { growth.setReview(b); return {}; }, 'POST /review/run': () => ({ room: growth.review() }), 'POST /review/settle': (q, b) => { growth.settle(b.id, !!b.ok); return {}; }, 'POST /review/forget': (q, b) => { growth.dropRule(b.id); return {}; },
   'GET /log': () => ({ items: all('SELECT l.*, r.title AS place FROM log l LEFT JOIN rooms r ON r.id=l.room ORDER BY l.id DESC LIMIT 120') })
 };
 const engine = (id) => { if (!cfg.ENGINES.includes(id)) throw new Bad('Unknown AI.'); return id; };
@@ -88,7 +90,7 @@ async function handle(req, res) {
   if (p === '/mcp/run') { const c = brain.tokens.get((req.headers.authorization || '').replace(/^Bearer /, '')); if (!c || !/^(127\.|::1|::ffff:127\.)/.test(req.socket.remoteAddress || '')) { if (process.env.MCP_LOG) console.log('mcp denied', req.method, req.headers.authorization, req.headers['user-agent'], req.socket.remoteAddress); return json(res, { error: 'unauthorized' }, 401); } return mcpHttp(req, res, c); }
   let m;
   if ((m = /^\/mcp\/x\/([0-9a-f]{48})$/.exec(p)) && eq(m[1], secret('bridge'))) return mcpHttp(req, res, {});
-  if ((m = /^\/in\/([0-9a-f]{48})$/.exec(p)) && req.method === 'POST' && eq(m[1], secret('bridge'))) { const b = await body(req); const id = (b.room && one('SELECT id FROM rooms WHERE archived=0 AND (id=? OR lower(title)=lower(?))', String(b.room), String(b.room))?.id) || one("SELECT id FROM rooms WHERE title='Inbox' AND archived=0")?.id || brain.createRoom('Inbox'); brain.send(id, { text: b.text, to: b.to || 'o' }); return json(res, { ok: true, room: id }); }
+  if ((m = /^\/in\/([0-9a-f]{48})$/.exec(p)) && req.method === 'POST' && eq(m[1], secret('bridge'))) { const b = await body(req); await ready; const id = (b.room && one('SELECT id FROM rooms WHERE archived=0 AND (id=? OR lower(title)=lower(?))', String(b.room), String(b.room))?.id) || one("SELECT id FROM rooms WHERE title='Inbox' AND archived=0")?.id || brain.createRoom('Inbox'); brain.send(id, { text: b.text, to: b.to || 'o' }); return json(res, { ok: true, room: id }); }
   if ((m = /^\/p\/(\w{12,40})\/(.*)$/.exec(p)) && ['GET', 'HEAD'].includes(req.method)) {
     const r = one('SELECT id FROM rooms WHERE preview=?', m[1]); if (!r) throw new Bad('Not found', 404); let f; try { f = ws.safe(r.id, decodeURIComponent(m[2])); if (fs.statSync(f).isDirectory()) f = ws.safe(r.id, path.join(decodeURIComponent(m[2]), 'index.html')); if (!fs.statSync(f).isFile()) throw 0; } catch { throw new Bad('Not found', 404); }
     // Anything a bot builds runs in its own locked box, away from this OS and its login.
@@ -103,21 +105,22 @@ async function handle(req, res) {
     if (p === '/api/events') { const id = uid(); res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' }); res.write(`retry: 2000\ndata: ${JSON.stringify({ type: 'hello', data: id })}\n\n`); clients.set(id, { res, visible: true }); res.on('close', () => clients.delete(id)); return; }
     if (p === '/api/upload' && req.method === 'PUT') { const r = brain.room(u.searchParams.get('room')), f = await toDisk(req, 300e6); try { const n = path.basename((u.searchParams.get('name') || 'file').replace(/[\\/]/g, '_')).replace(/[^\p{L}\p{N}._ -]/gu, '_').replace(/^\.+/, '') || 'file', rel = ws.unique(r.id, 'uploads/' + n); return json(res, { path: ws.put(r.id, rel, fs.readFileSync(f)) }); } finally { fs.rmSync(f, { force: true }); } }
     if (p === '/api/import' && req.method === 'PUT') { const f = await toDisk(req, 4e9); try { const r = await new Promise((ok, no) => { const w = new Worker(new URL('./import-worker.js', import.meta.url), { workerData: { file: f }, resourceLimits: { maxOldGenerationSizeMb: 3000 } }); w.once('message', (x) => x.error ? no(new Bad(x.error)) : ok(x.ok)); w.once('error', (e) => no(new Bad(/memory|heap/i.test(e.message) ? 'That export is too big for this server size. Give the Railway service more memory and try again.' : e.message))); w.once('exit', () => no(new Bad('The import stopped early.'))); }); log('you', '', `Brought in ${r.added} past chats`); emit('refresh', 'library'); return json(res, r); } finally { fs.rmSync(f, { force: true }); } }
-    const h = api[`${req.method} ${p.slice(4)}`]; if (!h) throw new Bad('Not found', 404);
+    const h = api[`${req.method} ${p.slice(4)}`]; if (!h) throw new Bad('Not found', 404); if (/^\/api\/(send|retry|resume|decide|flows\/run|skills\/run|review\/run)/.test(p) && req.method === 'POST') await ready;
     return json(res, (await h(u.searchParams, req.method === 'GET' ? {} : await body(req), req)) ?? {});
   }
   if (!['GET', 'HEAD'].includes(req.method)) throw new Bad('Not found', 404);
   const f = path.normalize(path.join(PUB, p === '/' ? 'index.html' : decodeURIComponent(p))); if (!f.startsWith(PUB + path.sep) || !fs.statSync(f, { throwIfNoEntry: false })?.isFile()) throw new Bad('Not found', 404);
   sendFile(req, res, f, { ...SEC, 'Cache-Control': /\.(woff2|png)$/.test(f) ? 'public, max-age=604800' : 'no-cache' });
 }
+let signedIn; const ready = new Promise((ok) => { signedIn = ok; }); // just after a restart, work waits for the sign-in check instead of bouncing
 const server = http.createServer((req, res) => { handle(req, res).catch((e) => { if (!(e instanceof Bad) && !(e instanceof URIError)) console.error(req.method, req.url.replace(/[0-9a-f]{48}/, '…'), e.message); if (res.headersSent) return res.destroy(); json(res, { error: e.code === 'ENOSPC' ? 'The server is out of storage.' : e.message || 'Something went wrong.' }, e.status || 400); }); });
 server.requestTimeout = 0; server.headersTimeout = 60000; server.keepAliveTimeout = 65000;
 
 eng.configure();
 server.listen(cfg.PORT, async () => {
   console.log(`Oddman OS is up on ${cfg.PORT}. Data in ${cfg.DATA}.${OK_PASS ? '' : ' Set PASSCODE (8+ characters) to unlock it.'}`);
-  await eng.checkAll(); console.log(`Signed in: ${cfg.ENGINES.filter((e) => eng.status[e].on).join(', ') || 'nobody yet'}.`); emit('refresh', 'engines');
-  brain.recover(); brain.pump(); flows.tick(); setInterval(flows.tick, 20000);
+  await eng.checkAll().catch((e) => console.error('Sign-in check:', e.message)); signedIn(); console.log(`Signed in: ${cfg.ENGINES.filter((e) => eng.status[e].on).join(', ') || 'nobody yet'}.`); emit('refresh', 'engines');
+  brain.recover(); brain.pump(); const tick = () => { flows.tick(); growth.tick(); }; tick(); setInterval(tick, 20000);
 });
 setInterval(() => eng.checkAll().catch(() => {}), 30 * 60e3);
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { brain.shutdown(); server.close(); for (const c of clients.values()) c.res.end(); setTimeout(() => process.exit(0), 2500); });

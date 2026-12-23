@@ -31,3 +31,9 @@ Give the service at least 2 GB of memory. More helps when several bots work at o
 - Bots can browse the web and run code inside their room. They hold no GitHub, payment or posting credentials.
 - Settings: `OWNER_NAME`, `MAX_PARALLEL` (default 3).
 - `npm test` runs the checks.
+
+## Skills and the weekly review
+
+- **Skills** are saved one-tap jobs. Tap *Save as skill* under a reply, or make one in the grid. Parts in `{curly brackets}` are asked for each time. They sit under the plus.
+- **Weekly review** runs Sunday at 6 PM by default (change the day or turn it off under Weekly review). One AI reads what was undone, turned down, failed or asked for repeatedly, and suggests house rules and skills. Nothing changes until you tap Keep. Suggested rules that would reduce what you are asked or told are refused.
+- The review uses one normal message's worth of work from whichever plan is connected, Claude first.

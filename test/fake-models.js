@@ -5,6 +5,7 @@ const plan = (text, tools, had) => { // decide what the "model" does from the ne
   const task = text.slice(text.lastIndexOf('Your task now:'));
   if (had) return { say: /pass it/i.test(task) ? 'Saved and handed over.' : 'All done. The tool worked.' };
   const t = (n) => tools.find((x) => x.endsWith(n));
+  if (/Look back over the team/.test(task) && t('propose_rule')) return { call: t('propose_rule'), args: { text: 'Show one option first, then ask.', why: 'You undid a batch this week' } };
   if (/remember/i.test(task) && t('memory_save')) return { call: t('memory_save'), args: { text: 'Ryan likes saturated pixel art' } };
   if (/pass it/i.test(task) && t('pass_to')) return { call: t('pass_to'), args: { to: /to chatgpt/i.test(task) ? 'chatgpt' : 'claude', task: 'Finish the hatch' } };
   if (/make a file/i.test(task)) { const sh = tools.find((x) => /^(Bash|shell|exec_command|shell_command|run_terminal_cmd|run_terminal_command)$/i.test(x)); if (sh) return { call: sh, args: { command: /^shell$/.test(sh) ? ['sh', '-c', 'echo hi > made.html'] : 'echo hi > made.html', cmd: 'echo hi > made.html', description: 'make', is_background: false } }; }
