@@ -2,8 +2,8 @@
 (() => {
   const IDS = ['o', 'claude', 'chatgpt', 'grok'];
   const FRAG = `precision highp float;
-uniform vec4 vp;uniform mat3 R;uniform vec2 pos,gaze,lid,mouth;uniform vec3 lc;
-uniform float t,ia,ib,m,sq,scl,happy,wide,fx,spin,tilt,drops,ring,day,px,dizzy,glow;uniform vec4 lobe[3];uniform vec3 drop[4],wob,star;uniform mat3 Q;
+uniform vec4 vp;uniform mat3 R;uniform vec2 pos,gaze,lid;const vec2 mouth=vec2(0.);const float happy=0.,dizzy=0.,tilt=0.;uniform vec3 lc;
+uniform float t,ia,ib,m,sq,scl,wide,fx,spin,drops,ring,day,px,glow;uniform vec4 lobe[3];uniform vec3 drop[4],wob,star;uniform mat3 Q;
 float smin(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
 mat2 r2(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
 float shp(float id,vec3 p){
@@ -44,6 +44,7 @@ void main(){
  float w=4.*m*(1.-m);vec3 A,B,C,F,A2,B2,C2,F2;pal(ia,A,B,C,F);
  float cov=hit>.5?1.:smoothstep(px*1.6,0.,mn);vec3 o=vec3(0.);float al=0.;
  float dg=9.;
+ if(hit>.5){s+=h.x;h=map(ro+rd*s);s+=h.x;}
  vec3 P=ro+rd*(hit>.5?s:ms),L=loc(P);
  if(m>0.){pal(ib,A2,B2,C2,F2);float k=smoothstep(.3,.56,m+.13*sin(L.y*4.+t*3.)*w+.1*sin(L.x*6.-t*4.)*w);A=mix(A,A2,k);B=mix(B,B2,k);C=mix(C,C2,k);F=mix(F,F2,k);}
  if(cov>0.){
@@ -58,7 +59,7 @@ void main(){
    vec3 dr=normalize(L+vec3(0.,.02,0.));vec2 fc=vec2(atan(dr.x,dr.z),asin(clamp(dr.y,-1.,1.)))*.56;float ex=.172;float front=smoothstep(-.05,.25,L.z);
    vec2 fp=fc-vec2(gaze.x*.13,.035+gaze.y*.1);float id=m<.5?ia:ib;float dark=id<.5?1.:0.;
    float pit=smoothstep(.4,.1,length(fp*vec2(.85,1.15)))*front;c=mix(c,dark>.5?vec3(.74,.77,.88)*(.5+.55*lit):A*1.25+B*.1,pit*(dark>.5?.72:.62)*(1.-w));
-   float sh=clamp(1.05-lit*1.15,0.,1.);vec2 cell=fract(r2(.785)*fc*46.)-.5;float dot_=smoothstep(.42*sh+.1,.42*sh-.1,length(cell))*smoothstep(.02,.008,px);c+=dot_*sh*(dark>.5?vec3(-.09,-.085,-.03):mix(B,C,.4)*.2);
+   float sh=clamp(1.05-lit*1.15,0.,1.);vec2 cell=fract(r2(.785)*fc*46.)-.5;float dot_=smoothstep(.42*sh+.1,.42*sh-.1,length(cell))*smoothstep(.02,.008,px);c+=dot_*sh*(dark>.5?vec3(-.035,-.033,-.012):mix(B,C,.4)*.1);
    c+=env(rf)*fr*1.05+env(rf)*(dark>.5?.34*(1.-w):.1);vec3 hv=normalize(normalize(vec3(-.55,.8,.7))-rd);c+=pow(max(dot(n,hv),0.),90.)*.9*(1.-pit*.7);
    float op=1.-w*1.1;if(op>.05){
     float ch=(smoothstep(.09,.02,length((fp-vec2(ex+.085,-.1))*vec2(.8,1.2)))+smoothstep(.09,.02,length((fp+vec2(ex+.085,.1))*vec2(.8,1.2))))*happy*front;c=mix(c,F,ch*.4);
@@ -90,7 +91,6 @@ void main(){
     shake: [1, (o, k) => { o.yaw += .5 * sin(k * PI * 6) * (1 - k); }],
     peek: [2.6, (o, k) => { const b = bell(k); o.x += .32 * b; o.roll -= .42 * b; o.ex = .9 * b; o.wide += .7 * b; }],
     ringSpin: [1.9, (o, k) => { o.spin += 15 * bell(k); o.y += .06 * bell(k); o.ex = sin(k * 14) * .8; }],
-    ringHat: [2.1, (o, k) => { const b = sm(0, .28, k) * (1 - sm(.72, 1, k)); o.tilt += .85 * b; o.pitch += .18 * b; o.happy = k > .2 && k < .8 ? 1 : 0; o.smile += b; }],
     orbitGaze: [2.8, (o, k, s, r) => { o.ex = cos(r.spin * 2); o.ey = -sin(r.spin * 2) * .5; o.spin += 3; }],
     flare: [1.3, (o, k) => { o.fx += 1.5 * bell(k); o.glow += 1.3 * bell(k); o.sq += -.28 * bell(k); o.wide += .6 * bell(k); }],
     sway: [3, (o, k, s) => { o.roll += .24 * sin(s * 4.2) * bell(k); o.x += .12 * sin(s * 4.2) * bell(k); o.happy = k > .1 && k < .9 ? 1 : 0; }],
@@ -104,10 +104,9 @@ void main(){
     giggle: [1.3, (o, k, s) => { o.happy = 1; o.sq += .16 * sin(s * 25) * (1 - k); o.roll += .1 * sin(s * 12) * (1 - k); o.mouth += .45 * abs(sin(s * 12)) * (1 - k); o.smile += 1; }],
     startle: [1.1, (o, k) => { const b = exp(-k * 4); o.y += .3 * bell(k * 1.8); o.wide += 1.4 * b; o.sq -= .42 * b; o.mouth += .55 * b; }],
     boing: [1.2, (o, k, s) => { o.sq += .75 * cos(s * 17) * exp(-s * 4.4); o.happy = k > .16 && k < .85 ? 1 : 0; }],
-    dizzy: [2.8, (o, k, s) => { const b = 1 - sm(.72, 1, k); o.dizzy = k < .82 ? 1 : 0; o.roll += .38 * sin(s * 5) * b; o.x += .1 * sin(s * 3.6) * b; o.mouth += .25 * b; }],
+    dizzy: [2.8, (o, k, s) => { const b = 1 - sm(.72, 1, k); o.ex = cos(s * 9) * b; o.ey = sin(s * 9) * b; o.squint += .3 * b; o.roll += .38 * sin(s * 5) * b; o.x += .1 * sin(s * 3.6) * b; o.mouth += .25 * b; }],
     cheer: [1.7, (o, k, s) => { const j = abs(sin(k * PI * 2)); o.y += .32 * j * (1 - k * .5); o.sq += .3 * (.45 - j); o.happy = 1; o.smile += 1; o.mouth += .55 * bell(k); o.turn += sm(.1, .6, k) * 2 * PI; o.glow += bell(k); o.fx += .5 * bell(k); }],
     sad: [2.4, (o, k) => { const b = bell(k); o.pitch += .26 * b; o.sq += .28 * b; o.ey = -.9 * b; o.lid *= 1 - .4 * b; o.smile -= b; }],
-    greet: [2.7, (o, k, s) => { const a = sm(0, .36, k); o.scale *= .12 + .88 * a + .16 * bell((k - .24) / .22); o.x += (1 - a) * -1.05 * cos(k * 6); o.y += (1 - a) * 1.35 + .16 * bell((k - .3) / .25); o.turn += (1 - sm(0, .48, k)) * -4 * PI; o.spin += 26 * (1 - sm(.1, .6, k)); o.sq += k > .33 ? .5 * cos((s - .9) * 13) * exp(-(s - .9) * 4.2) : -.35; const h = sm(.52, .64, k) * (1 - sm(.86, 1, k)); o.tilt += .85 * h; o.pitch += .2 * h; o.happy = k > .55 && k < .9 ? 1 : 0; o.smile += h; }],
     yawn: [3, (o, k) => { const b = bell(k); o.mouth += 1.1 * bell((k - .12) / .6); o.lid *= 1 - .92 * sm(.05, .3, k) * (1 - sm(.66, .82, k)); o.sq -= .32 * bell((k - .1) / .6); o.pitch -= .24 * b; o.roll += .1 * b; if (k > .72) o.sq += .22 * bell((k - .72) / .28); }],
     dance: [3.2, (o, k, s) => { const b = sm(0, .12, k) * (1 - sm(.86, 1, k)), q = s * 6.4; o.x += .17 * sin(q) * b; o.roll -= .3 * sin(q) * b; o.y += .11 * abs(sin(q)) * b; o.sq += .2 * cos(q * 2) * b; o.yaw += .35 * sin(q) * b; o.happy = k > .08 && k < .9 ? 1 : 0; o.smile += b; }],
     fly: [4.2, (o, k, s) => { const b = sm(0, .1, k) * (1 - sm(.86, .96, k)), x = sin(s * 2.1), y = .35 + .55 * sin(s * 3.3 + 1); o.ex = x * b; o.ey = y * b; o.yaw += .42 * x * b; o.pitch -= .22 * y * b; o.wide += .35 * b; if (k > .8) { const j = bell((k - .8) / .16); o.sq += .4 * j; o.mouth += .7 * j; } }],
@@ -115,20 +114,21 @@ void main(){
     shiver: [1.5, (o, k, s) => { const b = bell(k); o.x += .022 * sin(s * 62) * b; o.sq += .14 * b; o.squint += .5 * b; o.fx += .5 * b; }],
     loop: [1.9, (o, k) => { const a = sm(.12, .8, k) * 2 * PI, b = bell((k - .06) / .8); o.x += .3 * sin(a) * b; o.y += .2 * (1 - cos(a)) * b; o.roll -= .6 * sin(a) * b; o.sq += k < .14 ? .5 * bell(k / .14) : k > .82 ? .4 * bell((k - .82) / .18) : -.18 * b; o.smile += .8 * b; o.spin += 8 * b; }],
     double: [1.6, (o, k) => { const h = (c, d, a) => { const j = bell((k - c) / d); o.y += a * j; o.sq -= .28 * j; }; h(.1, .32, .2); h(.48, .36, .38); o.sq += .42 * bell(k / .12) + .4 * bell((k - .4) / .1) + .42 * bell((k - .83) / .17); o.smile += .8; o.happy = k > .46 && k < .86 ? 1 : 0; }],
+    eyeRoll: [2, (o, k) => { const a = -PI / 2 + sm(.1, .9, k) * 2 * PI, b = bell(k); o.ex = cos(a) * b; o.ey = -sin(a) * b; o.roll += .1 * cos(a) * b; o.squint += .2; }],
     arrive: [1.25, (o, k, s) => { o.sq += .62 * cos(s * 14) * exp(-s * 4.2); o.glow += 1.2 * (1 - k); o.wide += .8 * (1 - k); }]
   };
-  const HABITS = { o: ['look', 'tiltHead', 'ringSpin', 'orbitGaze', 'ringHat', 'double', 'wink', 'yawn', 'peek', 'dance', 'fly', 'loop', 'melt'], claude: ['look', 'tiltHead', 'flare', 'sway', 'sneeze', 'double', 'wink', 'dance', 'yawn', 'fly', 'melt', 'shiver'], chatgpt: ['look', 'ripple', 'split', 'bubble', 'tiltHead', 'twirl', 'melt', 'peek', 'dance', 'loop', 'yawn'], grok: ['snap', 'jolt', 'flip', 'look', 'wink', 'twirl', 'double', 'loop', 'dance', 'fly', 'shiver'] };
+  const HABITS = { o: ['look', 'tiltHead', 'ringSpin', 'orbitGaze', 'eyeRoll', 'double', 'wink', 'yawn', 'peek', 'dance', 'fly', 'loop', 'melt'], claude: ['look', 'tiltHead', 'flare', 'sway', 'sneeze', 'double', 'wink', 'dance', 'yawn', 'fly', 'melt', 'shiver'], chatgpt: ['look', 'ripple', 'split', 'bubble', 'tiltHead', 'twirl', 'melt', 'peek', 'dance', 'loop', 'yawn'], grok: ['snap', 'jolt', 'flip', 'look', 'wink', 'twirl', 'double', 'loop', 'dance', 'fly', 'shiver'] };
   const POKES = { o: ['boing', 'giggle', 'ringSpin', 'startle', 'twirl'], claude: ['boing', 'giggle', 'flare', 'startle', 'hop'], chatgpt: ['boing', 'split', 'giggle', 'ripple', 'startle'], grok: ['boing', 'flip', 'jolt', 'giggle', 'startle'] };
-  const INTRO = { o: 'ringHat', claude: 'flare', chatgpt: 'ripple', grok: 'flip' };
+  const INTRO = { o: 'ringSpin', claude: 'flare', chatgpt: 'ripple', grok: 'flip' };
 
   class Spring { constructor(v, k, d) { this.v = v; this.k = k; this.d = d; this.s = 0; } to(x, dt) { const n = Math.ceil(dt / .008), h = dt / n; for (let i = 0; i < n; i++) { this.s += ((x - this.v) * this.k - this.s * this.d) * h; this.v += this.s * h; } return this.v; } }
   const S = (v = 0, k = 170, d = 17) => new Spring(v, k, d);
   let env = { day: false, light: [.4, .3, .9], level: 0, calm: false, gaze: [0, 0], touch: -9, busy: 0, dirty: true };
   class Rig {
-    constructor(bot) { this.bot = bot; this.to = null; this.m = 0; this.t = random() * 50; this.spin = random() * 6; this.mood = 'idle'; this.clips = []; this.next = .8 + random() * 5; this.blink = 1 + random() * 3; this.bt = 9; this.g = [0, 0]; this.gt = 1; this.pokes = []; this.drag = null; this.idle = 0; this.sp = { x: S(0, 210, 15), y: S(0, 210, 15), sq: S(0, 420, 15), yaw: S(0, 78, 13), pitch: S(0, 82, 13), roll: S(0, 120, 12.5), ex: S(0, 520, 40), ey: S(0, 520, 40), lidL: S(1, 900, 52), lidR: S(1, 900, 52), wide: S(0, 260, 22), mouth: S(0, 500, 34), smile: S(0, 200, 22), fx: S(0, 160, 15), drops: S(0, 120, 16), glow: S(0, 120, 18), tilt: S(0, 130, 13), ring: S(bot === 'o' ? 1 : 0, 130, 15), scale: S(1, 220, 18) }; }
+    constructor(bot) { this.bot = bot; this.to = null; this.m = 0; this.t = random() * 50; this.spin = random() * 6; this.mood = 'idle'; this.clips = []; this.next = .8 + random() * 5; this.blink = 1 + random() * 3; this.bt = 9; this.g = [0, 0]; this.gt = 1; this.pokes = []; this.drag = null; this.idle = 0; this.sp = { x: S(0, 210, 15), y: S(0, 210, 15), sq: S(0, 420, 15), yaw: S(0, 78, 13), pitch: S(0, 82, 13), roll: S(0, 120, 12.5), ex: S(0, 150, 21), ey: S(0, 150, 21), lidL: S(1, 700, 46), lidR: S(1, 700, 46), wide: S(0, 260, 22), mouth: S(0, 500, 34), smile: S(0, 200, 22), fx: S(0, 160, 15), drops: S(0, 120, 16), glow: S(0, 120, 18), tilt: S(0, 130, 13), ring: S(bot === 'o' ? 1 : 0, 130, 15), scale: S(1, 220, 18) }; }
     play(name, over = true) { if (!CLIPS[name]) return; if (over) this.clips = []; this.clips.push({ name, s: 0 }); this.idle = 0; }
     poke() { const n = env.now; this.pokes = this.pokes.filter((x) => n - x < 2.6); this.pokes.push(n); this.idle = 0; if (this.pokes.length > 5) { this.pokes = []; this.play('dizzy'); return 'dizzy'; } const a = POKES[this.bot].filter((x) => x !== this.lastPoke); this.play(this.lastPoke = this.pokes.length === 1 && random() < .5 ? 'boing' : pickOne(a)); return this.lastPoke; }
-    morph(id, done) { if (this.to || id === this.bot) { done && done(); return; } this.to = id; this.m = 0; this.ms = 0; this.done = done; this.clips = []; }
+    morph(id, done) { if (this.to) { this.queue = id === this.to ? null : id; return; } if (id === this.bot) { done && done(); return; } this.queue = null; this.to = id; this.m = 0; this.mk = 0; this.done = done; this.clips = []; }
     setMood(x) { if (x === this.mood) return; const was = this.mood; this.mood = x; this.idle = 0; this.next = 1.6 + random() * 2.4; if (x === 'done') this.play('cheer'); else if (x === 'wait') this.play('startle'); else if (x === 'sad') this.play('sad'); else if (x === 'listen' && was === 'idle') this.play('nod'); }
     step(dt) {
       this.t += dt; this.idle += dt; const o = { x: 0, y: 0, sq: 0, yaw: 0, pitch: 0, roll: 0, ex: null, ey: null, lid: 1, lidR: 1, happy: 0, wide: 0, squint: 0, mouth: 0, smile: 0, fx: 0, drops: 0, glow: 0, tilt: 0, spin: 1, scale: 1, dizzy: 0, turn: 0, flip: 0 }, s = this.t, M = this.mood;
@@ -142,37 +142,37 @@ void main(){
       else if (M === 'sad') { o.ey = -.6; o.smile -= .5; o.squint += .25; o.pitch += .1; }
       else if (M === 'sleep') { o.lid = .04; o.sq += .12 + .09 * sin(s * 1.1); o.pitch += .2; o.roll += .1; o.spin = .25; o.mouth += .1 + .1 * sin(s * 1.1); }
       if (M === 'idle' || M === 'done') { this.next -= dt; if (this.next <= 0 && !this.clips.length && !env.calm) { this.next = 2.6 + random() * 3.6; this.play(this.lastHabit = pickOne(HABITS[this.bot].filter((x) => x !== this.lastHabit))); } }
-      if (o.ex === null) { this.gt -= dt; if (env.now - env.touch < 2.2) this.g = env.gaze; else if (this.gt <= 0) { this.gt = .5 + random() * 1.9; if (random() < .4) this.blink = 0; this.g = random() < .45 ? [0, 0] : [random() * 1.8 - .9, random() * 1.1 - .45]; } o.ex = this.g[0]; o.ey = this.g[1]; o.yaw += this.g[0] * .34; o.pitch -= this.g[1] * .18; o.roll += this.g[0] * .04; }
+      if (o.ex === null) { this.gt -= dt; if (env.now - env.touch < 2.2) this.g = [this.g[0] + (env.gaze[0] - this.g[0]) * min(1, dt * 5), this.g[1] + (env.gaze[1] - this.g[1]) * min(1, dt * 5)]; else if (this.gt <= 0) { this.gt = .5 + random() * 1.9; if (random() < .4) this.blink = 0; this.g = random() < .45 ? [0, 0] : [random() * 1.8 - .9, random() * 1.1 - .45]; } o.ex = this.g[0]; o.ey = this.g[1]; o.yaw += this.g[0] * .34; o.pitch -= this.g[1] * .18; o.roll += this.g[0] * .04; }
       for (const c of this.clips) { c.s += dt; const [d, f] = CLIPS[c.name]; f(o, min(1, c.s / d), c.s, this); } this.clips = this.clips.filter((c) => c.s < CLIPS[c.name][0]);
       this.blink -= dt; if (this.blink <= 0) { this.blink = random() < .2 ? .28 : 1.6 + random() * 3.6; this.bt = 0; } this.bt += dt; if (this.bt < .13 && M !== 'sleep') o.lid *= .03;
-      if (this.drag) { o.x += this.drag[0]; o.y += this.drag[1]; const l = Math.hypot(...this.drag); o.roll -= this.drag[0] * .7; o.sq -= min(.5, l * .55); o.wide += .7; o.mouth += min(.6, l * .7); }
-      if (this.to) { this.ms += dt; const T = env.calm ? .3 : 1.2, k = min(1, this.ms / T); this.m = sm(.16, .86, k); const w = 4 * this.m * (1 - this.m); o.sq += k < .2 ? .75 * bell(k / .4) : -.45 * w; o.turn += sm(.05, .95, k) * 2 * PI; o.drops += w * .85; o.spin += 24 * bell(k); o.glow += w * 1.4; o.scale *= 1 - .14 * w; this.ringTo = this.bot === 'o' ? 1 - sm(.05, .5, k) : this.to === 'o' ? sm(.55, 1, k) : 0; if (k >= 1) { this.bot = this.to; this.to = null; this.m = 0; o.turn = 0; const d = this.done; this.done = null; this.play('arrive'); setTimeout(() => { if (this.mood === 'idle') this.play(INTRO[this.bot]); }, 900); d && d(); } }
+      if (this.drag) { o.x += this.drag[0]; o.y += this.drag[1]; const l = Math.hypot(...this.drag); o.roll -= this.drag[0] * .7; o.sq -= min(.5, l * .55); o.wide += .7; }
+      if (this.to) { this.mk += dt / (env.calm ? .3 : this.queue ? .3 : .74); const k = min(1, this.mk); this.m = sm(.05, .9, k); const w = 4 * this.m * (1 - this.m); o.sq += k < .2 ? .75 * bell(k / .4) : -.45 * w; o.turn += sm(.05, .95, k) * 2 * PI; o.drops += w * .85; o.spin += 24 * bell(k); o.glow += w * 1.4; o.scale *= 1 - .14 * w; this.ringTo = this.bot === 'o' ? 1 - sm(.05, .5, k) : this.to === 'o' ? sm(.55, 1, k) : 0; if (k >= 1) { this.bot = this.to; this.to = null; this.m = 0; o.turn = 0; const d = this.done, q = this.queue, me = this.bot; this.done = this.queue = null; if (q && q !== me) this.morph(q); else { this.play('arrive'); setTimeout(() => { if (this.mood === 'idle' && this.bot === me && !this.to) this.play(INTRO[me]); }, 1000); } d && d(); } }
       else this.ringTo = this.bot === 'o' ? 1 : 0;
-      const p = this.sp, greet = this.clips.some((c) => c.name === 'greet');
+      if (o.happy) { o.lid *= .5; o.wide += .55; o.ey = min(1, o.ey + .25); } // joy: the eyes squash up
+      const p = this.sp;
       // weight: the body leans into sideways motion and stretches along fast vertical motion
-      if (!greet) { o.roll -= max(-.3, min(.3, p.x.s * .09)); o.sq -= max(-.05, min(.3, abs(p.y.s) * .075)); }
-      if (greet) { p.x.v = o.x; p.y.v = o.y; p.scale.v = o.scale; p.x.s = p.y.s = p.scale.s = 0; }
+      { o.roll -= max(-.3, min(.3, p.x.s * .09)); o.sq -= max(-.05, min(.3, abs(p.y.s) * .075)); }
       p.yaw.to(o.yaw, dt); p.roll.to(o.roll, dt); this.turn = o.turn; this.flip = o.flip;
       p.x.to(o.x, dt); p.y.to(o.y, dt); p.sq.to(max(-.75, min(.8, o.sq)), dt); p.pitch.to(o.pitch, dt); p.ex.to(o.ex, dt); p.ey.to(o.ey, dt); p.lidL.to(o.lid * (1 - .55 * min(1, o.squint)), dt); p.lidR.to(o.lid * o.lidR * (1 - .55 * min(1, o.squint)), dt); p.scale.to(o.scale, dt);
-      for (const k of ['wide', 'mouth', 'smile', 'fx', 'drops', 'glow', 'tilt']) p[k].to(o[k], dt); p.ring.to(this.ringTo, dt); this.spin += dt * o.spin * .55; const face = o.happy + 2 * o.dizzy; if (face !== this.face) { this.face = face; this.bt = 0; } if (this.bt >= .07 || this.happy === undefined) { this.happy = o.happy; this.dizzy = o.dizzy; } // expressions change behind a blink
+      for (const k of ['wide', 'fx', 'drops', 'glow']) p[k].to(o[k], dt); p.ring.to(this.ringTo, dt); this.spin += dt * o.spin * .55;
     }
     uniforms(g, U, vp, small) {
       const p = this.sp, i = (x) => IDS.indexOf(x), yaw = p.yaw.v + (this.turn || 0), roll = p.roll.v + (this.flip || 0), cy = cos(yaw), sy = sin(yaw), cx = cos(p.pitch.v), sx = sin(p.pitch.v), cz = cos(roll), sz = sin(roll);
       // R = Rz * Rx * Ry, column major
       const R = [cz * cy - sz * sx * sy, sz * cy + cz * sx * sy, -cx * sy, -sz * cx, cz * cx, sx, cz * sy + sz * sx * cy, sz * sy - cz * sx * cy, cx * cy]; g.uniformMatrix3fv(U.R, false, R);
-      g.uniform4f(U.vp, ...vp); g.uniform2f(U.pos, p.x.v, p.y.v); g.uniform2f(U.gaze, max(-1.1, min(1.1, p.ex.v)), max(-1.1, min(1.1, p.ey.v))); g.uniform2f(U.lid, max(0, p.lidL.v), max(0, p.lidR.v)); g.uniform2f(U.mouth, max(0, min(1.2, p.mouth.v)), max(-1, min(1.2, p.smile.v)) * (small ? .6 : 1)); g.uniform3f(U.lc, ...env.light);
-      const f = { t: this.t % 1000, ia: i(this.bot), ib: i(this.to || this.bot), m: this.m, sq: p.sq.v, scl: max(.05, p.scale.v) * (1 + (small ? .24 : .14) * (1 - min(1, max(0, p.ring.v))) + (small ? .08 : 0)), happy: this.happy, wide: max(0, p.wide.v), fx: max(-.2, min(1.8, p.fx.v)), spin: this.spin % (PI * 200), tilt: p.tilt.v, drops: max(0, p.drops.v), ring: max(0, min(1.1, p.ring.v)), day: env.day ? 1 : 0, px: 2.24 / vp[2], dizzy: this.dizzy, glow: max(0, p.glow.v) };
+      g.uniform4f(U.vp, ...vp); g.uniform2f(U.pos, p.x.v, p.y.v); g.uniform2f(U.gaze, max(-1.1, min(1.1, p.ex.v)), max(-1.1, min(1.1, p.ey.v))); g.uniform2f(U.lid, max(0, p.lidL.v), max(0, p.lidR.v)); g.uniform3f(U.lc, ...env.light);
+      const f = { t: this.t % 1000, ia: i(this.bot), ib: i(this.to || this.bot), m: this.m, sq: p.sq.v, scl: max(.05, p.scale.v) * (1 + (small ? .24 : .14) * (1 - min(1, max(0, p.ring.v))) + (small ? .08 : 0)), wide: max(0, p.wide.v), fx: max(-.2, min(1.8, p.fx.v)), spin: this.spin % (PI * 200), drops: max(0, p.drops.v), ring: max(0, min(1.1, p.ring.v)), day: env.day ? 1 : 0, px: 2.24 / vp[2], glow: max(0, p.glow.v) };
       for (const k in f) g.uniform1f(U[k], f[k]);
-      const T = f.t, A = [], D = [], ca = cos(-.4 + f.tilt), sa = sin(-.4 + f.tilt), cb = cos(-.32 - f.tilt * .5), sb = sin(-.32 - f.tilt * .5);
+      const T = f.t, A = [], D = [], r1 = -.4 + .1 * sin(T * .62), r2 = -.32 + .07 * sin(T * .47 + 1), ca = cos(r1), sa = sin(r1), cb = cos(r2), sb = sin(r2);
       for (let n = 0; n < 3; n++) { const a = f.spin * .35 + n * 2.0944, k = .25 * (1 + .45 * f.fx); A.push(k * cos(a), k * sin(a), .09 * sin(a * 2 + T), .37 + .018 * sin(T * 1.9 + n * 2) - .03 * f.fx); }
       for (let n = 0; n < 4; n++) { const k = n * 1.571 + T * 2.6, w = .42 + .5 * f.drops; D.push(cos(k) * w, sin(k * 1.13 + .6) * w, .55 * sin(k * .9) * w); }
-      const Q = [ca, -cb * sa, sb * sa, sa, cb * ca, -sb * ca, 0, sb, cb], rr = .95 * (.25 + .75 * f.ring) * (1 - .38 * f.tilt), c = [cos(f.spin * 2) * rr, f.tilt * .62, sin(f.spin * 2) * rr], h = [1 - f.sq * .3, 1 + f.sq * .42, 1 - f.sq * .3], l = [0, 1, 2].map((n) => (Q[n * 3] * c[0] + Q[n * 3 + 1] * c[1] + Q[n * 3 + 2] * c[2]) / h[n]);
+      const Q = [ca, -cb * sa, sb * sa, sa, cb * ca, -sb * ca, 0, sb, cb], rr = .95 * (.25 + .75 * f.ring), c = [cos(f.spin * 2) * rr, 0, sin(f.spin * 2) * rr], h = [1 - f.sq * .3, 1 + f.sq * .42, 1 - f.sq * .3], l = [0, 1, 2].map((n) => (Q[n * 3] * c[0] + Q[n * 3 + 1] * c[1] + Q[n * 3 + 2] * c[2]) / h[n]);
       g.uniform4fv(U.lobe, A); g.uniform3fv(U.drop, D); g.uniform3f(U.wob, T * 2.3 % (2 * PI), .07 * sin(T * 4.1), .06 * sin(T * 1.9)); g.uniformMatrix3fv(U.Q, false, Q); g.uniform3f(U.star, ...[0, 1, 2].map((n) => (R[n] * l[0] + R[n + 3] * l[1] + R[n + 6] * l[2]) * f.scl));
     }
   }
 
   /* ---------- puppets: every small character ----------
-     A 3D body rendered ahead of time, with eyes and a mouth as separate parts on top. Each part glides on the phone's compositor, so nothing is drawn frame by frame. */
+     A 3D body rendered ahead of time, with the eyes as separate parts on top. Each part glides on the phone's compositor, so nothing is drawn frame by frame. */
   const CELL = 256, REST = { t: 12.3, spin: 2.2 }, sheets = {}; let root, booted = false;
   const sheet = (n) => sheets[n] ||= (() => { const im = new Image(), o = { im, ok: false }; o.wait = new Promise((r) => { im.onload = () => { o.ok = true; r(); }; im.onerror = r; }); im.src = (window.ART || {})[n] || n + '.webp'; return o; })(), theme = () => env.day ? 'day' : 'night';
   const spring = (t, w, z) => { const d = w * Math.sqrt(1 - z * z); return 1 - exp(-z * w * t) * (cos(d * t) + z * w / d * sin(d * t)); };
@@ -197,18 +197,22 @@ void main(){
     nod: film(28, 760, (k) => pose(0, 8 * sin(k * PI * 4) * (1 - k), 0, 1, 1)),
     tap: film(14, 260, (k) => { const q = .07 * bell(k); return pose(0, q * 40, 0, 1 + q, 1 - q); })
   };
-  const AS = { cheer: 'hop', flip: 'spin', twirl: 'spin', startle: 'hop', dizzy: 'shake', jolt: 'shake', arrive: 'pop', flare: 'boing', ripple: 'boing', split: 'boing', ringHat: 'nod', ringSpin: 'tilt', sad: 'nod', loop: 'spin', double: 'hop', yawn: 'stretch' };
+  const AS = { cheer: 'hop', flip: 'spin', twirl: 'spin', startle: 'hop', dizzy: 'shake', jolt: 'shake', arrive: 'pop', flare: 'boing', ripple: 'boing', split: 'boing', ringSpin: 'tilt', sad: 'nod', loop: 'spin', double: 'hop', yawn: 'stretch' };
   const FACES = { giggle: 'laugh', cheer: 'laugh', dance: 'happy', startle: 'wide', dizzy: 'wide', shake: 'squint', sad: 'sad', stretch: 'yawn', melt: 'squint', tilt: 'wide', peek: 'wide', peekL: 'wide', droop: 'sleepy', nod: 'plain' };
   const roll = (el, f, x) => { if (env.calm || !el.animate) return null; const F = FILMS[f]; return el.animate(F.frames, { duration: F.ms, easing: 'linear', ...x }); };
-  const pups = new Set(), pupOf = new WeakMap(), PARTS = '<i class="mv"><i class="ac"><i class="bd"></i><i class="fc"><b class="ey l"></b><b class="ey r"></b><b class="mo"></b><b class="sm"></b></i></i></i>';
+  const SOLO = { o: ['tilt', 'nod', 'stretch', 'peek'], claude: ['stretch', 'melt', 'giggle', 'tilt', 'nod'], chatgpt: ['melt', 'boing', 'tilt', 'dance'], grok: ['peekL', 'tilt', 'spin', 'shake'] };
+  const pups = new Set(), pupOf = new WeakMap(), PARTS = '<i class="pl"><i class="mv"><i class="ac"><i class="skin"></i><i class="fc"><b class="ey l"></b><b class="ey r"></b></i></i></i></i>';
   class Pup {
-    constructor(c) { this.c = c; this.bot = ''; this.mood = ''; this.q = []; this.left = 0; c.innerHTML = PARTS; const f = (x) => c.querySelector(x); this.mv = f('.mv'); this.ac = f('.ac'); this.bd = f('.bd'); this.fc = f('.fc'); this.l = f('.l'); this.r = f('.r'); this.mo = f('.mo'); this.sm = f('.sm'); this.lid = [1, 1]; this.wide = 0; this.gz = [0, 0]; this.mv.style.animationDelay = -(random() * 6).toFixed(2) + 's'; this.bd.style.animationDelay = -(random() * 9).toFixed(2) + 's'; }
+    constructor(c) { this.c = c; this.bot = ''; this.mood = ''; this.q = []; this.left = 0; c.innerHTML = PARTS; const f = (x) => c.querySelector(x); this.pl = f('.pl'); this.mv = f('.mv'); this.ac = f('.ac'); this.bd = f('.skin'); this.fc = f('.fc'); this.l = f('.l'); this.r = f('.r'); this.lid = [1, 1]; this.wide = 0; this.tl = 0; this.gz = [0, 0]; this.pace = .8 + random() * .5; this.mv.style.animationDelay = -(random() * 6).toFixed(2) + 's'; this.bd.style.animationDelay = -(random() * 9).toFixed(2) + 's'; }
     // eyes lead, the body follows a touch later
-    gaze(x, y, ms = 300) { this.gz = [x, y]; this.fc.style.transitionDuration = ms + 'ms'; this.fc.style.transform = `translate(${fx2(x * .11)}em,${fx2(-y * .085)}em) scale(${fx2(1 - abs(x) * .13)},${fx2(1 - abs(y) * .07)})`; }
-    eyes() { const w = this.wide, f = (e, v, r) => { e.style.transform = `rotate(${r}deg) scale(${fx2(1 + w * .1)},${fx2(max(.09, v) * (1 + w * .24))})`; }, a = this.bot === 'grok' ? 10 : 0; f(this.l, this.lid[0], a); f(this.r, this.lid[1], -a); }
+    gaze(x, y, ms = 380) { this.gz = [x, y]; this.fc.style.transitionDuration = Math.round(ms * this.pace) + 'ms'; this.fc.style.transform = `translate(${fx2(x * .11)}em,${fx2(-y * .085)}em) scale(${fx2(1 - abs(x) * .13)},${fx2(1 - abs(y) * .07)})`; }
+    eyes() { const w = this.wide, f = (e, v, r) => { e.style.transform = `rotate(${r}deg) scale(${fx2(1 + w * .14 + max(0, 1 - v) * .26)},${fx2(max(.09, v) * (1 + w * .24))})`; }, a = (this.bot === 'grok' ? 10 : 0) + this.tl; f(this.l, this.lid[0], a); f(this.r, this.lid[1], -a); }
     lids(a, b = a) { this.lid = [a, b]; this.eyes(); }
-    mouth(v, w = 1) { this.mo.style.transform = v > .02 ? `scale(${fx2(w * (.6 + v * .5))},${fx2(v)})` : 'scale(0)'; }
-    look(n) { const h = n === 'happy' || n === 'laugh'; this.mv.classList.toggle('hp', h); this.sm.style.transform = n === 'happy' ? 'none' : 'scale(0)'; this.wide = n === 'wide' ? 1 : 0; this.mouth({ laugh: .8, yawn: 1.15, wide: .22, sleepy: .16 }[n] || 0, n === 'laugh' ? 1.5 : 1); this.lids({ squint: .5, sad: .7, sleepy: .16, yawn: .1 }[n] ?? 1); }
+    // [lids, how wide, tilt]: every feeling is just the two eyes changing shape
+    look(n) { const [l, w, t] = { happy: [.52, .6, -9], laugh: [.36, .7, -12], wide: [1, 1, 0], squint: [.48, 0, 6], sad: [.72, 0, 16], sleepy: [.18, 0, 0], yawn: [.1, 0, 0], curious: [[1, .6], .3, 0], sly: [[.42, .42], .2, 14] }[n] || [1, 0, 0]; this.wide = w; this.tl = t; Array.isArray(l) ? this.lids(...l) : this.lids(l); }
+    rest() { this.wide = this.tl = 0; this.lids(1); }
+    // Someone touched the screen. Each one notices in its own time, glides over, and now and then one is busy with something else.
+    notice(x, y) { this.seen = [x, y]; if (this.later) return; const c = this.c.getBoundingClientRect(), far = Math.hypot(x - c.x - c.width / 2, y - c.y - c.height / 2); this.later = setTimeout(() => { this.later = 0; if (!this.c.isConnected || this.held || !['idle', 'listen', 'wait'].includes(this.mood)) return; const b = this.c.getBoundingClientRect(), dx = this.seen[0] - b.x - b.width / 2, dy = this.seen[1] - b.y - b.height / 2, l = Math.hypot(dx, dy) || 1, k = min(1, l / 230); this.do([() => { this.rest(); this.gaze(dx / l * k, -dy / l * k, 460); }, 900 + random() * 900], ...(random() < .5 ? this.blink() : [])); }, 60 + far * .5 + random() * 260); }
     do(...q) { this.q = q; this.left = 0; this.next(); }
     next() { if (!this.q.length) this.think(); const [f, ms] = this.q.shift(); this.left = ms; f?.(); }
     blink(to = 1) { return [[() => this.lids(.06), 95], [() => this.lids(to), 90]]; }
@@ -216,17 +220,26 @@ void main(){
       const R = random, q = this.q, M = this.mood, hold = (a, b) => a + R() * (b - a), g = (x, y, t) => () => this.gaze(x, y, t);
       if (M === 'think') { const s = R() < .5 ? -1 : 1; q.push([() => { this.lids(.8); this.gaze(s * .75, .95, 520); }, hold(700, 1400)]); if (R() < .5) q.push(...this.blink(.8)); }
       else if (M === 'work') { q.push([() => { this.lids(.66); this.gaze(hold(-.8, .8), -.75, 170); }, hold(190, 460)]); if (R() < .14) q.push(...this.blink(.66)); }
-      else if (M === 'speak') { q.push([() => this.mouth(hold(.35, 1.05), hold(.8, 1.3)), hold(75, 130)], [() => this.mouth(hold(.05, .4)), hold(60, 110)]); if (R() < .1) q.push([g(hold(-.5, .5), hold(-.1, .3)), 60], ...this.blink()); }
+      else if (M === 'speak') { q.push([() => { this.wide = hold(.1, .7); this.lids(hold(.78, 1)); }, hold(110, 210)]); if (R() < .16) q.push([g(hold(-.5, .5), hold(-.1, .35)), 80], ...this.blink()); }
       else if (M === 'listen') { q.push([() => { this.wide = .8; this.lids(1); this.gaze(hold(-.2, .2), .15, 420); }, hold(900, 2200)], ...this.blink()); }
       else if (M === 'wait') { q.push([() => { this.wide = 1; this.lids(1); this.gaze(0, .1, 260); }, hold(900, 1600)], ...this.blink()); if (R() < .4) q.push([g(hold(-.9, .9), 0), 420]); }
       else if (M === 'done') q.push([() => { this.look('happy'); this.gaze(0, .1); }, hold(1500, 2400)], [() => this.look('plain'), hold(900, 1700)], ...this.blink());
       else if (M === 'sad') q.push([() => { this.look('sad'); this.gaze(hold(-.4, .4), -.9, 700); }, hold(1500, 2600)], ...this.blink(.7));
-      else if (M === 'sleep') q.push([() => { this.lids(.06); this.gaze(.1, -.5, 1400); this.mouth(.26); }, 2200], [() => this.mouth(.1), 2200]);
-      else { const n = this.near(); if (R() < .42) q.push([g(0, 0, 340), 30]); else q.push([g(hold(-1, 1), hold(-.55, .75), 260), 30]); if (R() < .4) q.push(...this.blink()); if (R() < .1) q.push(...this.blink()); q.push([null, n ? hold(650, 2300) : hold(2200, 6000)]); }
+      else if (M === 'sleep') q.push([() => { this.lids(.06); this.gaze(.1, -.5, 1400); }, 2600], [() => this.lids(.12), 2200]);
+      else {
+        const n = this.near(), x = hold(-1, 1), y = hold(-.5, .75), k = R();
+        if (n && k < .07) for (let i = 0; i <= 8; i++) q.push([g(cos(i * .785 - 1.57) * .8 * (i < 8), sin(i * .785 - 1.57) * .8 * (i < 8), 190), 110]); // a slow roll of the eyes
+        else if (n && k < .13) q.push([() => { this.lids(.07, 1); this.tl = 0; }, 240], [() => this.rest(), 200]); // a wink
+        else if (n && k < .22) q.push([() => { this.look('curious'); this.gaze(x, .3, 420); }, hold(900, 1700)], [() => this.rest(), 60]);
+        else if (n && k < .28) q.push([() => { this.look('sly'); this.gaze(x > 0 ? 1 : -1, 0, 700); }, hold(900, 1500)], [() => this.rest(), 60]);
+        else if (n && k < .4 && !this.held) q.push([() => { roll(this.ac, pickOne(SOLO[this.bot])); this.gaze(x * .5, y * .5, 500); }, 1300]);
+        else if (k < .62) q.push([g(0, 0, 460), 30]); else { q.push([g(x, y, 360), hold(300, 800)]); if (R() < .4) q.push([g(x * .4 + hold(-.4, .4), y * .5, 420), 60]); }
+        if (R() < .45) q.push(...this.blink()); if (R() < .1) q.push(...this.blink()); q.push([null, n ? hold(420, 1700) : hold(2200, 6000)]);
+      }
     }
     near() { return !!this.c.closest('.team,#bar,#who,.dec'); }
     on() { const h = this.host ||= this.c.closest('.v,.tray,#deck,#sheet,#isleP') || root; return h === root || h.classList.contains('on'); }
-    act(name, face) { const f = FILMS[name] ? name : AS[name] || 'boing', ms = FILMS[f].ms; roll(this.ac, f); this.do([() => this.look(face || FACES[name] || 'happy'), ms * .8], [() => { this.look('plain'); this.lids(.06); }, 90], [() => this.lids(1), 300]); }
+    act(name, face) { const f = FILMS[name] ? name : AS[name] || 'boing', ms = FILMS[f].ms; roll(this.ac, f); this.do([() => this.look(face || FACES[name] || 'happy'), ms * .8], [() => { this.wide = this.tl = 0; this.lids(.06); }, 90], [() => this.lids(1), 300]); }
     sync() { const d = this.c.dataset, b = IDS.includes(d.bot) ? d.bot : 'o', m = d.mood || 'idle'; if (b !== this.bot) { const was = this.bot; this.bot = b; if (was && d.liquid && this.on()) { roll(this.ac, 'swap'); setTimeout(() => { this.mv.dataset.b = b; this.eyes(); this.do([() => this.look('happy'), 700], [() => this.look('plain'), 200]); }, 140); } else { this.mv.dataset.b = b; this.eyes(); } } if (m !== this.mood) { const first = !this.mood; this.mood = this.mv.dataset.m = m; this.look('plain'); this.do(); if (!first && this.on()) { if (m === 'done') this.act('cheer'); else if (m === 'wait') roll(this.ac, 'hop'); else if (m === 'listen') roll(this.ac, 'nod'); } } }
   }
   // The three on the home screen notice each other, and the big one.
@@ -234,7 +247,7 @@ void main(){
   const SKITS = [
     (t) => t.forEach((p, i) => later(i * 140, () => p.act('hop', 'laugh'))),
     (t) => { const [a, b, c] = t; a.do([() => { a.gaze(1, .1); a.lids(1); }, 1900]); later(260, () => b.do([() => b.gaze(-1, .1), 900])); later(1000, () => b.act('giggle')); later(1250, () => c && c.act('peekL')); },
-    (t) => { t.forEach((p) => p.do([() => { p.wide = .6; p.lids(1); p.gaze((t.indexOf(p) - 1) * -.6, 1); }, 2300])); later(420, () => play(star, pickOne(['double', 'loop', 'dance', 'ringHat']))); later(2300, () => t.forEach((p, i) => later(i * 90, () => p.act('boing')))); },
+    (t) => { t.forEach((p) => p.do([() => { p.wide = .6; p.lids(1); p.gaze((t.indexOf(p) - 1) * -.6, 1, 420 + t.indexOf(p) * 160); }, 2300])); later(420, () => play(star, pickOne(['double', 'loop', 'dance', 'fly']))); later(2300, () => t.forEach((p, i) => later(i * 90, () => p.act('boing')))); },
     (t) => { const i = Math.floor(random() * t.length); t[i].act('spin'); later(760, () => t.forEach((p, j) => j !== i && later(abs(j - i) * 160, () => p.act('spin')))); },
     (t) => { const [a, b] = t; a.act('droop'); later(1500, () => { b.gaze(-1, 0); roll(b.ac, 'peekL'); }); later(1800, () => a.act('startle', 'wide')); },
     (t) => { t.forEach((p, i) => later(i * 60, () => p.act('dance'))); later(80, () => play(star, 'dance')); },
@@ -245,13 +258,18 @@ void main(){
 
   /* ---------- the star: one live 3D character, drawn straight onto the screen ---------- */
   const rigs = new WeakMap(), rig = (c) => { let r = rigs.get(c); if (!r) { const b = IDS.includes(c.dataset.bot) ? c.dataset.bot : 'o'; rigs.set(c, r = new Rig(b)); r.t = REST.t; r.spin = REST.spin; r.next = 4; r.gt = .8; c._bot = b; } return r; };
-  const follow = (c, r) => { const b = c.dataset.bot, m = c.dataset.mood || 'idle'; if (c._bot !== b) { if (r.bot !== b) { if (full && c.dataset.liquid) { r.to = r.to && r.to !== b ? null : r.to; r.morph(b); } else { r.bot = b; r.to = null; r.m = 0; r.sp.ring.v = b === 'o' ? 1 : 0; r.play('arrive'); } } c._bot = b; } if (m !== r.mood) r.setMood(m); };
+  const follow = (c, r) => { const b = c.dataset.bot, m = c.dataset.mood || 'idle'; if (c._bot !== b) { if (r.bot !== b || r.to) { if (full && c.dataset.liquid) r.morph(b); else { r.bot = b; r.to = null; r.m = 0; r.sp.ring.v = b === 'o' ? 1 : 0; r.play('arrive'); } } c._bot = b; } if (m !== r.mood) r.setMood(m); };
   let gl, cv, star = null, starHost = null, lean = null, full = null, job = null, last = 0, live = false, N = 0, lost = false;
   const make = (src) => { const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, src]]) { const h = gl.createShader(k); gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h); } gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p); return { p, at: performance.now(), ext: gl.getExtension('KHR_parallel_shader_compile') }; };
   const done = (j) => { if (j.ext ? !gl.getProgramParameter(j.p, j.ext.COMPLETION_STATUS_KHR) : performance.now() - j.at < 40) return null; if (!gl.getProgramParameter(j.p, gl.LINK_STATUS)) { console.warn('character shader', gl.getProgramInfoLog(j.p)); return false; } const U = {}; for (let i = 0, n = gl.getProgramParameter(j.p, gl.ACTIVE_UNIFORMS); i < n; i++) { const q = gl.getActiveUniform(j.p, i).name; U[q.replace('[0]', '')] = gl.getUniformLocation(j.p, q); } return { p: j.p, U }; };
   // O alone needs a fraction of the full shader, so he is ready almost at once. The rest is prepared quietly after he has landed.
   const LEAN = FRAG.replace(/ if\(id<1\.5\)\{float up[\s\S]*?return d;\}\nvec3 loc/, 'return 9.;}\nvec3 loc').replace(/float d=m<=0\.\?[\s\S]*?w=4\.\*m\*\(1\.-m\);\n[\s\S]*? return d;\}/, 'return shp(0.,p);}');
-  const build = () => { lean = full = null; live = false; gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.clearColor(0, 0, 0, 0); job = { kind: 'lean', ...make(LEAN) }; };
+  const build = () => { lean = full = null; live = false; gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.clearColor(0, 0, 0, 0); tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); fb = gl.createFramebuffer(); if (!N) N = 540; canvasFor(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); post = null; const pp = make(SMOOTH); post = { p: pp.p }; job = { kind: 'lean', ...make(LEAN) }; };
+  const SMOOTH = `precision highp float;uniform sampler2D s;uniform vec2 d,m;float lu(vec4 c){return dot(c.rgb,vec3(.3,.59,.11))+c.a*.6;}
+void main(){vec2 u=gl_FragCoord.xy/m;vec4 M=texture2D(s,u);float a=lu(texture2D(s,u+vec2(-d.x,d.y))),b=lu(texture2D(s,u+d)),c=lu(texture2D(s,u-d)),e=lu(texture2D(s,u+vec2(d.x,-d.y))),l=lu(M),lo=min(l,min(min(a,b),min(c,e))),hi=max(l,max(max(a,b),max(c,e)));
+if(hi-lo<.035){gl_FragColor=M;return;}vec2 g=vec2(-((a+b)-(c+e)),(a+c)-(b+e));float q=max((a+b+c+e)*.03,.008),i=1./(min(abs(g.x),abs(g.y))+q);g=clamp(g*i,-8.,8.)*d;
+vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(texture2D(s,u-g*.5)+texture2D(s,u+g*.5));float lb=lu(B);gl_FragColor=(lb<lo||lb>hi)?A:B;}`;
+  let post = null, tex, fb, M = 0; const canvasFor = () => { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); };
   const solo = (on) => { if (live === on || !star) return; live = on; cv.style.opacity = on ? 1 : 0; star.style.opacity = on ? 0 : 1; };
   let flying = null, rested = 0;
   function tick(now) {
@@ -260,39 +278,64 @@ void main(){
     if (!full && !job && booted && !flying && now - rested > 1500) { job = { kind: 'full', ...make(FRAG) }; return; }
     if (!star || flying || document.hidden || !(starHost ||= star.closest('.v,#gate')).matches('.on,#gate')) return; const r = rig(star); follow(star, r); const P = full || (r.bot === 'o' && !r.to ? lean : null); if (!P) return solo(false);
     pace(raw, now);
-    r.step(env.calm ? dt * .25 : dt); if (P.p !== cv._p) { gl.useProgram(P.p); cv._p = P.p; } gl.viewport(0, 0, N, N); gl.clear(gl.COLOR_BUFFER_BIT); r.uniforms(gl, P.U, [0, 0, N, N], false); gl.drawArrays(gl.TRIANGLES, 0, 3); solo(true);
+    r.step(env.calm ? dt * .25 : dt); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.useProgram(P.p); gl.viewport(0, 0, N, N); gl.clear(gl.COLOR_BUFFER_BIT); r.uniforms(gl, P.U, [0, 0, N, N], false); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(post.p); if (!post.U) post.U = ['s', 'd', 'm'].map((k) => gl.getUniformLocation(post.p, k)); gl.viewport(0, 0, M, M); gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform1i(post.U[0], 0); gl.uniform2f(post.U[1], 1 / N, 1 / N); gl.uniform2f(post.U[2], M, M); gl.drawArrays(gl.TRIANGLES, 0, 3); solo(true);
   }
-  const STEPS = [340, 430, 540, 660]; let level = 2, seen = [], wait = 0, tried = false;
+  const STEPS = [340, 430, 540, 640]; let level = 2, seen = [], wait = 0, tried = false;
   const pace = (raw, now) => { if (raw > .15 || now < wait) { seen.length = 0; return; } seen.push(raw); if (seen.length < 50) return; const a = seen.sort((x, y) => x - y), mid = a[25], high = a[44]; seen = []; wait = now + 1200; const to = high < .0185 ? level + 1 : mid > .0205 && !tried ? level - 1 : level; if (to > 3 || to < 0 || to === level) return; if (to > level) { if (climbed > 1) return; climbed++; } else if (level === 1) tried = true; level = to; size(); }; let climbed = 0;
   let r0; const rig0 = () => r0 ||= new Rig('o');
-  const size = () => { if (!star || !cv) return; star._px = star.offsetWidth || 260; const n = Math.round(min(STEPS[level], star._px * min(2.5, devicePixelRatio || 1))); if (n !== N) { N = n; cv.width = cv.height = n; } };
+  const size = () => { if (!star || !cv) return; star._px = star.offsetWidth || 260; const d = min(3, devicePixelRatio || 1), n = Math.round(min(STEPS[level], star._px * d)), m = Math.round(min(820, star._px * d)); if (n !== N) { N = n; canvasFor(); } if (m !== M) { M = m; cv.width = cv.height = m; } };
   // Called after every screen update: hands new puppets their face before the frame is shown, and moves the live character to whichever big spot is open.
   function scan() {
     let best = null; for (const c of root.querySelectorAll('[data-bot]')) { if (c.dataset.toy) { const h = c.closest('.v'); if (!h || h.classList.contains('on')) best = c; still(c); } else { let p = pupOf.get(c); if (!p) { pupOf.set(c, p = new Pup(c)); pups.add(p); } p.sync(); } }
     if (best && best !== star) { if (star) star.style.opacity = 1; star = best; starHost = null; live = false; if (cv) { cv.style.opacity = 0; star.after(cv); size(); } }
   }
   const still = (c) => { const k = c.dataset.bot + '-' + theme(); if (c._still === k) return; const s = sheet(k); if (!s.ok) { s.wait.then(() => s.ok && c.dataset.bot + '-' + theme() === k && still(c)); return; } c._still = k; c.width = c.height = 640; c.getContext('2d').drawImage(s.im, 0, 0); };
-  // The entrance. A still of O rides a real spring path that the compositor plays by itself; the live character takes over the moment he lands, in the same pose.
-  const FLY = film(64, 1500, (k, s) => { const a = 1 - spring(s, 6.4, .66), b = 1 - spring(s, 5, .74), c = spring(s, 6, .58), d = 1 - spring(s, 5.2, .82); return `translate(${(-62 * a).toFixed(2)}vw,${(-46 * b).toFixed(2)}vh) rotate(${(-250 * d).toFixed(1)}deg) scale(${(.14 + .86 * c).toFixed(3)})`; });
-  FLY.frames[64] = { transform: 'none' };
-  async function greet(c) {
-    const box = c.parentElement, s = sheet('o-' + theme()); flying = true; box.style.visibility = 'hidden'; await Promise.race([s.wait.then(() => s.im.decode?.()).catch(() => {}), new Promise((r) => setTimeout(r, 2500))]); still(c); solo(false); if (cv) cv.style.opacity = 0; c.style.opacity = 1;
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); box.style.visibility = ''; booted = true; const end = () => { flying = null; rested = performance.now(); box.classList.add('alive'); if (rigs.has(c)) rigs.delete(c); rig(c).clips = []; setTimeout(() => { if (star === c) rig(c).play('ringHat'); }, 160); };
-    if (env.calm || !box.animate) return end(); const a = box.animate(FLY.frames, { duration: FLY.ms, easing: 'linear' }); a.onfinish = a.oncancel = end;
+  // The entrance. O curves in from far away, sweeps past close, and drops into place. The compositor flies a still of him, and the live one takes over in the same pose as he lands.
+  const FLY = film(84, 2100, (k, s) => { const e = sm(0, .7, k), R = (1 - e) ** 1.1, a = -.9 + 4.4 * e, u = max(0, s - 1.36), q = u ? .2 * cos(u * 15) * exp(-u * 5.2) : 0, x = 50 * R * cos(a), y = -30 * R * sin(a) - 7 * bell((k - .4) / .3); return `translate(${fx2(x)}vw,${fx2(y + q * 9)}vh) rotate(${fx2(-400 * (1 - sm(0, .74, k)))}deg) scale(${fx2((.05 + .95 * e ** 1.7 + .34 * bell((k - .42) / .27)) * (1 + q))},${fx2((.05 + .95 * e ** 1.7 + .34 * bell((k - .42) / .27)) * (1 - q))})`; });
+  FLY.frames[84] = { transform: 'none' };
+  const visible = () => new Promise((ok) => { const go = () => document.hidden ? document.addEventListener('visibilitychange', go, { once: true }) : ok(); if (!window.IntersectionObserver) return go(); const io = new IntersectionObserver((x) => { if (x.some((y) => y.isIntersecting && y.intersectionRatio > .4)) { io.disconnect(); go(); } }, { threshold: [0, .5, 1] }); io.observe(root); setTimeout(() => { io.disconnect(); ok(); }, 6000); });
+  async function greet(c, onLand) {
+    if (flying) return; const box = c.closest('.heroBox'), s = sheet('o-' + theme()); flying = true; box.classList.remove('alive'); box.style.visibility = 'hidden'; await Promise.race([Promise.all([visible(), s.wait.then(() => s.im.decode?.()).catch(() => {})]), new Promise((r) => setTimeout(r, 7000))]); still(c); solo(false); if (cv) cv.style.opacity = 0; c.style.opacity = 1;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); await new Promise((r) => setTimeout(r, 220)); box.style.visibility = ''; booted = true;
+    const end = () => { if (flying !== true) return; flying = null; rested = performance.now(); box.classList.add('alive'); if (rigs.has(c)) rigs.delete(c); rig(c).clips = []; setTimeout(() => { if (star === c && !rig(c).to) rig(c).play('ringSpin'); }, 420); };
+    if (env.calm || !box.animate) { end(); onLand?.(); return; } const a = box.animate(FLY.frames, { duration: FLY.ms, easing: 'linear' }); a.onfinish = a.oncancel = end; setTimeout(() => onLand?.(), 1360);
+  }
+  // The other three spring out of the big one and land in their places.
+  function burst(c) { if (env.calm) return; const b = c.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; team().forEach((p, i) => { const q = p.c.getBoundingClientRect(), dx = x - q.x - q.width / 2, dy = y - q.y - q.height / 2, F = film(40, 900, (k, s) => { const v = spring(s, 9, .62), w = spring(s, 8, .7); return `translate(${fx2(dx * (1 - v))}px,${fx2(dy * (1 - w) - 50 * bell(k / .5))}px) scale(${fx2(max(.05, .1 + .9 * v))})`; }); p.pl.animate(F.frames, { duration: F.ms, delay: i * 95, easing: 'linear', fill: 'backwards' }); setTimeout(() => p.act('boing'), 620 + i * 95); }); }
+  // Pulling: any character stretches toward your finger, keeps an eye on it, and wobbles back when you let go.
+  const taffy = (dx, dy, n) => { const l = Math.hypot(dx, dy), a = Math.atan2(dy, dx), k = Math.tanh(l / n * .75), m = n * .34 * k; return { a, k: .5 * k, x: cos(a) * m, y: sin(a) * m }; };
+  const shape = (t, e = 1) => `translate(${fx2(t.x * e)}px,${fx2(t.y * e)}px) rotate(${fx2(t.a)}rad) scale(${fx2(1 + t.k * e)},${fx2(1 - t.k * .46 * e)}) rotate(${fx2(-t.a)}rad)`;
+  const letGo = (el, t) => { el.style.transform = ''; if (env.calm || !el.animate) return; const F = film(44, 950, (k, s) => shape(t, cos(s * 19) * exp(-s * 5))); F.frames[44] = { transform: 'none' }; el.animate(F.frames, { duration: F.ms, easing: 'linear' }); };
+  let hold = null, swallow = 0;
+  function grab(e) {
+    if (hold || e.button) return; const h = e.target.closest?.('[data-toy],button'); if (!h || !root.contains(h)) return; let el, p = null, size, box;
+    if (h.dataset.toy) { el = h.closest('.pull'); box = h.getBoundingClientRect(); } else { const b = [...h.querySelectorAll('.bot')].find((x) => { const q = x.getBoundingClientRect(); return e.clientX > q.x - 6 && e.clientX < q.right + 6 && e.clientY > q.y - 6 && e.clientY < q.bottom + 6; }); if (!b || !(p = pupOf.get(b))) return; el = p.pl; box = b.getBoundingClientRect(); }
+    if (!el) return; size = max(44, box.width * (p ? 1 : .8)); hold = { id: e.pointerId, h, el, p, x: e.clientX, y: e.clientY, size, t: null, far: 0, toy: !p, at: performance.now() }; el.getAnimations?.().forEach((a) => a.cancel()); if (p) { p.held = true; clearTimeout(p.later); p.later = 0; }
+  }
+  function drag(e) {
+    if (!hold || e.pointerId !== hold.id) return; const H = hold, dx = e.clientX - H.x, dy = e.clientY - H.y, l = Math.hypot(dx, dy); H.far = max(H.far, l); if (H.far < 7) return; if (!H.t) { try { H.h.setPointerCapture(H.id); } catch { /* gone */ } H.p?.do([() => { H.p.wide = 1; H.p.tl = 0; H.p.lids(1); }, 60000]); }
+    H.t = taffy(dx, dy, H.size); H.el.style.transform = shape(H.t); const k = min(1, l / H.size * 1.3) / (l || 1); if (H.p) { const n = performance.now(); if (n - (H.g || 0) > 90) { H.g = n; H.p.gaze(dx * k, -dy * k, 200); } } else if (live) { const g = rig(star); g.drag = [dx * k * .1, -dy * k * .1]; env.touch = n0(); env.gaze = [dx * k, -dy * k]; }
+  }
+  const n0 = () => performance.now() / 1000;
+  function drop(e) {
+    if (!hold || e.pointerId !== hold.id) return; const H = hold; hold = null; if (H.p) H.p.held = false; if (live && star) rig(star).drag = null; if (!H.t) { if (H.toy && e.type === 'pointerup' && H.far < 9) { poke(H.h); H.h._tap?.(); } return; }
+    letGo(H.el, H.t); swallow = performance.now(); if (H.p) H.p.do([() => H.p.look(H.t.k > .3 ? 'laugh' : 'happy'), 900], ...H.p.blink()); else if (live) { rig(star).play(H.t.k > .32 ? 'giggle' : 'arrive'); window.Light?.ripple(e.clientX, e.clientY); }
   }
   function start(el) {
-    root = el; const st = document.createElement('style'), art = (n) => (window.ART || {})[n] || n + '.webp'; st.textContent = `.day .bd{background-image:url(${art('bodies-day')})}.night .bd{background-image:url(${art('bodies-night')})}`; document.head.append(st); const mq = matchMedia('(prefers-reduced-motion: reduce)'); env.calm = mq.matches; mq.addEventListener?.('change', () => { env.calm = mq.matches; }); sheet('bodies-' + theme()); sheet('o-' + theme()); setInterval(flip, 40);
+    root = el; const st = document.createElement('style'), art = (n) => (window.ART || {})[n] || n + '.webp'; st.textContent = `.day .skin{background-image:url(${art('bodies-day')})}.night .skin{background-image:url(${art('bodies-night')})}`; document.head.append(st); sheet('bodies-' + theme()); sheet('o-' + theme()); setInterval(flip, 40);
     cv = document.createElement('canvas'); cv.className = 'star'; cv.dataset.own = 1; cv.setAttribute('aria-hidden', 'true'); gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
-    if (gl) { cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; solo(false); }); cv.addEventListener('webglcontextrestored', () => { lost = false; cv._p = null; build(); }); build(); } else cv = null;
-    requestAnimationFrame(tick); setTimeout(() => { booted = true; }, 6000); addEventListener('resize', size); let moved = 0; const follow2 = (e) => { look(e); const n = performance.now(); if (n - moved < 60) return; moved = n; for (const p of pups) if (['idle', 'listen', 'wait'].includes(p.mood) && p.near() && p.on()) { const b = p.c.getBoundingClientRect(), x = e.clientX - b.x - b.width / 2, y = e.clientY - b.y - b.height / 2, l = Math.hypot(x, y) || 1, k = min(1, l / 90); p.do([() => p.gaze(x / l * k, -y / l * k, 150), 900]); } };
-    addEventListener('pointerdown', follow2, { passive: true }); addEventListener('pointermove', (e) => { if (e.pressure > 0 || e.pointerType === 'mouse') follow2(e); }, { passive: true }); return true;
+    if (gl) { cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; solo(false); }); cv.addEventListener('webglcontextrestored', () => { lost = false; build(); }); build(); } else cv = null;
+    requestAnimationFrame(tick); setTimeout(() => { booted = true; }, 6000); addEventListener('resize', size); const spot = (e) => { look(e); if (!hold?.t) for (const p of pups) if (p.near() && p.on()) p.notice(e.clientX, e.clientY); };
+    addEventListener('pointerdown', (e) => { spot(e); grab(e); }, { passive: true }); addEventListener('pointermove', (e) => { if (hold) return drag(e); if (e.pressure > 0 || e.pointerType === 'mouse') spot(e); }, { passive: true }); addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
+    addEventListener('click', (e) => { if (performance.now() - swallow < 350) { swallow = 0; e.stopPropagation(); e.preventDefault(); } }, true); // a pull is not a tap
+    root.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse') return; const b = e.target.closest?.('button')?.querySelector('.bot'), p = b && pupOf.get(b); if (p && p !== hovered && ['idle', 'done'].includes(p.mood)) { hovered = p; p.do([() => p.look('wide'), 500], [() => p.rest(), 200]); roll(p.ac, 'tap'); } else if (!b) hovered = null; }); let hovered = null; return true;
   }
   const look = (e) => { env.touch = performance.now() / 1000; env.gaze = [max(-1, min(1, (e.clientX / innerWidth - .5) * 2.4)), max(-1, min(1, -(e.clientY / innerHeight - .32) * 2))]; };
-  const play = (c, n) => { if (n === 'greet') return greet(c); const p = pupOf.get(c); if (p) return p.act(n); if (live && c === star) rig(c).play(n); else if (c && !flying) roll(c, FILMS[n] ? n : AS[n] || 'boing'); };
+  const play = (c, n, f) => { if (n === 'greet') return greet(c, f); const p = pupOf.get(c); if (p) return p.act(n); if (live && c === star) rig(c).play(n); else if (c && !flying) roll(c, FILMS[n] ? n : AS[n] || 'boing'); };
   // Every keystroke gets a glance from whoever is reading along.
   const typing = () => { env.touch = performance.now() / 1000; env.gaze = [.25 * sin(env.touch * 7), -.95]; for (const p of pups) { if (!p.on() || !p.near()) continue; if (p.c.closest('#bar')) { roll(p.ac, 'tap'); p.do([() => { p.wide = .5; p.lids(1); p.gaze(.3 + random() * .6, .8, 120); }, 900]); } else if (p.c.closest('.team') && p.mood === 'idle') p.do([() => p.gaze(0, -.95, 220), 1100]); } };
   const poke = (c) => { const p = pupOf.get(c); if (!p) return live && c === star ? rig(c).poke() : play(c, 'boing'); const n = performance.now(); p.hits = (p.hits || []).filter((x) => n - x < 2600); p.hits.push(n); if (p.hits.length > 5) { p.hits = []; return p.act('dizzy'); } p.act(p.last = pickOne(['boing', 'giggle', 'hop', 'spin', 'dance', 'melt'].filter((x) => x !== p.last))); };
-  // Drag the big one: it stretches after your finger and springs back.
-  function toy(c, onTap) { let s = null; c.style.touchAction = 'none'; c.addEventListener('pointerdown', (e) => { s = [e.clientX, e.clientY, 0]; c.setPointerCapture?.(e.pointerId); }); c.addEventListener('pointermove', (e) => { if (!s || !live) return; const dx = e.clientX - s[0], dy = e.clientY - s[1]; s[2] = max(s[2], Math.hypot(dx, dy)); if (s[2] > 8) { const k = 2.2 / (c._px || 260), soft = (v) => Math.tanh(v * k * 1.1) * .55; rig(c).drag = [soft(dx), soft(-dy)]; } }); const up = (e) => { if (!s) return; const r = rig(c), d = r.drag; r.drag = null; if (s[2] <= 8 && e.type === 'pointerup') { poke(c); onTap?.(); } else if (d && Math.hypot(...d) > .34) r.play(pickOne(['giggle', 'boing'])); s = null; }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); }
-  window.Cast = { start, toy, rig, env, IDS, scan, play, poke, typing, clips: Object.keys(CLIPS), _live: () => live, _full: () => !!full, _test: { Rig, FRAG, LEAN, env, CLIPS, CELL, REST, IDS } };
+  const toy = (c, onTap) => { c._tap = onTap; };
+  window.Cast = { start, toy, rig, env, IDS, scan, play, poke, typing, burst, clips: Object.keys(CLIPS), _live: () => live, _full: () => !!full, _test: { Rig, FRAG, LEAN, env, CLIPS, CELL, REST, IDS } };
 })();

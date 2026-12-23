@@ -41,7 +41,9 @@ Give the service at least 2 GB of memory. More helps when several bots work at o
 ## Keeping it smooth on iPhone
 
 - Windows and small characters move only by `transform` and `opacity`, with easings that never overshoot. Bounces are written as keyframes. Safari drops anything else to its slow path.
-- Small characters are a pre-rendered 3D body (`public/bodies-*.webp`) with moving eyes and mouth on top. After changing the look in `cast.js`, rebuild the art with `tools/bake.cjs`, then convert the PNGs to WebP.
+- Small characters are a pre-rendered 3D body (`public/bodies-*.webp`) with moving eyes on top. After changing the look in `cast.js`, rebuild the art with `tools/bake.cjs`, then convert the PNGs to WebP.
 - The background is one small shader in `light.js`, painted small and scaled up. It pauses for a moment while a window opens.
 - Light is the default look. The dark switch is in the grid, and in the side rail on wide screens.
 - Only the large character is live 3D, and it draws straight to the screen.
+- Motion is the app's own setting (grid, Motion), Full by default. It does not follow the phone's Reduce Motion setting.
+- Wide soft shadows are the most expensive thing on screen in WebKit. Keep them tight, and off anything that moves.
