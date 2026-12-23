@@ -1,16 +1,32 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { GITHUB_TOKEN, dirs } from './config.js';
+import { spawn } from 'node:child_process';
+import { GITHUB_TOKEN, DATA, dirs } from './config.js';
 import { one, run, uid } from './db.js';
+import { emit } from './bus.js';
 import { openZip } from './zip.js';
 import * as ws from './workspace.js';
 const API = process.env.GITHUB_API || 'https://api.github.com';
-export const ready = () => !!GITHUB_TOKEN;
+// Signed in with GitHub's own tool, kept in a folder only the OS itself can open. The bots never see it.
+const HOME = path.join(DATA, 'home', '.github'), GH = process.env.GH_BIN || 'gh', ghEnv = () => ({ HOME, GH_CONFIG_DIR: HOME, PATH: process.env.PATH, LANG: 'C.UTF-8', NO_COLOR: '1', BROWSER: '/bin/true', GH_PROMPT_DISABLED: '1', ...Object.fromEntries(['HTTPS_PROXY', 'https_proxy', 'NO_PROXY', 'SSL_CERT_FILE'].filter((k) => process.env[k]).map((k) => [k, process.env[k]])) });
+const saved = () => { try { return (fs.readFileSync(path.join(HOME, 'hosts.yml'), 'utf8').match(/oauth_token:\s*(\S+)/) || [])[1] || ''; } catch { return ''; } };
+let key = GITHUB_TOKEN || saved(); export const ready = () => !!key;
+export const login = { state: '', url: '', code: '', note: '' }; let child = null;
+export function signIn() {
+  if (GITHUB_TOKEN) throw new Error('GitHub is already connected with the token in Railway.'); signStop(); fs.mkdirSync(HOME, { recursive: true, mode: 0o700 }); fs.chmodSync(HOME, 0o700);
+  Object.assign(login, { state: 'starting', url: '', code: '', note: '' }); let out = '', bad = ''; const tell = () => emit('refresh', 'github'), c = child = spawn(GH, ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--skip-ssh-key', '--insecure-storage', '--scopes', 'repo'], { env: ghEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+  const eat = (d) => { out = (out + d).slice(-4000); const k = out.match(/\b([A-Z0-9]{4}-[A-Z0-9]{4})\b/), u = out.match(/https:\/\/github\.com\/login\/device\S*/); if (k && login.state === 'starting') { Object.assign(login, { state: 'waiting', code: k[1], url: u?.[0] || 'https://github.com/login/device' }); tell(); } }; c.stdout.on('data', eat); c.stderr.on('data', eat);
+  const t = setTimeout(() => { bad = 'That sign-in timed out. Start it again when you are ready.'; c.kill(); }, 15 * 60e3); c.on('error', () => { bad = 'The GitHub tool is missing from this server.'; });
+  c.on('close', () => { clearTimeout(t); if (child !== c) return; child = null; key = saved(); Object.assign(login, { state: key ? 'done' : 'failed', url: '', code: '', note: key ? '' : bad || out.split('\n').map((x) => x.trim()).filter(Boolean).pop()?.slice(0, 200) || 'That did not work. Try again.' }); tell(); }); return login;
+}
+export function signStop() { const c = child; child = null; c?.kill(); Object.assign(login, { state: '', url: '', code: '', note: '' }); }
+export function signOut() { signStop(); if (GITHUB_TOKEN) throw new Error('This one is set in Railway. Remove GITHUB_TOKEN there.'); fs.rmSync(HOME, { recursive: true, force: true }); key = ''; emit('refresh', 'github'); }
+export const how = () => ({ on: ready(), fixed: !!GITHUB_TOKEN, ...login });
 async function gh(p, o = {}) {
-  if (!GITHUB_TOKEN) throw new Error('GitHub is not connected yet. Add GITHUB_TOKEN in Railway.');
-  const r = await fetch(API + p, { ...o, headers: { Authorization: `Bearer ${GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'oddman-os', ...(o.body ? { 'Content-Type': 'application/json' } : {}) }, signal: AbortSignal.timeout(120000) });
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(r.status === 401 ? 'GitHub rejected the token. Make a new one and update GITHUB_TOKEN.' : r.status === 404 ? 'GitHub could not find that, or the token cannot see it.' : `GitHub said: ${j.message || r.status}`); }
+  if (!key) throw new Error('GitHub is not connected yet. Open Connections and sign in.');
+  const r = await fetch(API + p, { ...o, headers: { Authorization: `Bearer ${key}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'oddman-os', ...(o.body ? { 'Content-Type': 'application/json' } : {}) }, signal: AbortSignal.timeout(120000) });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(r.status === 401 ? GITHUB_TOKEN ? 'GitHub rejected the token. Make a new one and update GITHUB_TOKEN in Railway.' : 'GitHub needs you to sign in again. Open Connections.' : r.status === 404 ? 'GitHub could not find that, or the token cannot see it.' : `GitHub said: ${j.message || r.status}`); }
   return o.raw ? r : r.status === 204 ? null : r.json();
 }
 export const repos = async () => (await gh('/user/repos?per_page=100&sort=pushed')).filter((r) => r.permissions?.push).map((r) => ({ name: r.full_name, branch: r.default_branch, private: r.private }));

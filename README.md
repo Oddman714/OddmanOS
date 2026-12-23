@@ -6,7 +6,7 @@ One private OS for Claude, ChatGPT and Grok, running on your own subscriptions.
 
 1. Railway: New Project, Deploy from GitHub repo, pick this repo.
 2. In the service, right-click or press and hold, Attach volume, mount path `/data`.
-3. Variables: add `PASSCODE` (8+ characters). Optional: `GITHUB_TOKEN`, a fine-grained token with Contents read and write on the repos you want them to touch. Also give it read access to Deployments, so rooms can show whether the last deploy worked.
+3. Variables: add `PASSCODE` (8+ characters). Optional: `GITHUB_TOKEN` (or just sign in under Connections), a fine-grained token with Contents read and write on the repos you want them to touch. Also give it read access to Deployments, so rooms can show whether the last deploy worked.
 4. Settings, Networking, Generate domain. Open it in Safari, then Share, Add to Home Screen.
 5. Open Engines and connect each AI. Claude gives you a code to paste back. ChatGPT and Grok give you a code to type on their page. If ChatGPT refuses, turn on device code sign-in in its security settings.
 
@@ -31,6 +31,18 @@ Give the service at least 2 GB of memory. More helps when several bots work at o
 - Bots can browse the web and run code inside their room. They hold no GitHub, payment or posting credentials.
 - Settings: `OWNER_NAME`, `MAX_PARALLEL` (default 3).
 - `npm test` runs the checks.
+
+## Connections
+
+**Connections** shows the apps each bot can reach. They come from your own accounts: connect Gmail, Calendar, Drive and the rest at claude.ai, chatgpt.com or grok.com, then tap the refresh button.
+
+Looking things up happens straight away. Anything that sends, creates, changes or deletes pauses until you tap yes. That check (`server/gate.cjs`) is installed in system files the bots cannot edit, and it says no if it cannot reach you. If the server cannot install it, connected apps stay off.
+
+**GitHub** signs in there too, with a code. The bots never see that sign-in, and every push still waits for your yes. A `GITHUB_TOKEN` variable in Railway works as well and takes priority.
+
+## Voice
+
+Tap the black wave button to talk. Hearing (Whisper) and speaking (Piper) both run on this server, so nothing you say goes to a voice company, though your words then go to whichever bot answers. Say a name first to pick who answers. Voice uses about 500 MB of memory while you talk and rests after 10 minutes.
 
 ## Live status and the system check
 

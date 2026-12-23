@@ -1,0 +1,34 @@
+/* Voice: hears you, knows when you have finished, and plays the bots' voices. Sound only ever goes to your own server. */
+window.Vox = (() => {
+  let ctx = null, mic = null, node = null, added = false, frame = null, playing = null;
+  const can = () => !!(navigator.mediaDevices?.getUserMedia && window.AudioContext && window.AudioWorkletNode);
+  // Both of these must start inside a tap, or the iPhone refuses.
+  const wake = () => { ctx ||= new AudioContext(); if (ctx.state !== 'running') return ctx.resume().catch(() => {}); return Promise.resolve(); };
+  async function open() {
+    if (mic?.getAudioTracks()[0]?.readyState === 'live') return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch { /* older iPhone */ }
+    const w = wake(); mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); await w;
+    if (!added) { await ctx.audioWorklet.addModule('mic.js'); added = true; }
+    node?.disconnect(); node = new AudioWorkletNode(ctx, 'mic', { numberOfInputs: 1, numberOfOutputs: 1 }); node.port.onmessage = (e) => frame?.(e.data);
+    const hush = ctx.createGain(); hush.gain.value = 0; ctx.createMediaStreamSource(mic).connect(node); node.connect(hush); hush.connect(ctx.destination);
+  }
+  function close() { frame = null; cut(); for (const t of mic?.getTracks() || []) t.stop(); mic = null; try { node?.disconnect(); } catch { /* gone */ } node = null; try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch { /* fine */ } }
+  function pcm(parts, rate) { let n = 0; for (const p of parts) n += p.length; const x = new Float32Array(n); let at = 0; for (const p of parts) { x.set(p, at); at += p.length; } const k = rate / 16000, m = Math.floor(n / k), o = new Int16Array(m); for (let i = 0; i < m; i++) { const a = Math.floor(i * k), b = Math.max(a + 1, Math.floor((i + 1) * k)); let s = 0; for (let j = a; j < b; j++) s += x[j] || 0; o[i] = Math.max(-1, Math.min(1, s / (b - a))) * 32767; } return o.buffer; }
+  // Listens for one thing said. Learns the room's own noise first, so a fan or a TV does not count as talking.
+  function listen({ level = () => {}, began = () => {}, done, quiet = 850, most = 45 }) {
+    let floor = .006, on = false, run = 0, still = 0, keep = [], over = false; const ms = (n) => n / ctx.sampleRate * 1000;
+    const end = (send) => { if (over) return; over = true; if (frame === f) frame = null; level(0); done(send && on ? pcm(keep, ctx.sampleRate) : null); };
+    const f = (x) => {
+      let s = 0; for (const v of x) s += v * v; const r = Math.sqrt(s / x.length), t = Math.max(.011, floor * 2.6), loud = r > (on ? t * .7 : t); if (!on && !loud) floor = floor * .94 + r * .06; level(Math.min(1, Math.max(0, r - floor) * 9)); keep.push(x);
+      if (!on) { run = loud ? run + ms(x.length) : 0; if (keep.length > 26) keep.shift(); if (run > 90) { on = true; still = 0; began(); } return; }
+      still = loud ? 0 : still + ms(x.length); if (still > quiet || ms(keep.length * 1024) > most * 1000) end(true);
+    };
+    frame = f; return { finish: () => end(true), stop: () => end(false) };
+  }
+  async function play(data, level = () => {}) {
+    await wake(); const b = await ctx.decodeAudioData(data); cut();
+    return new Promise((ok) => { const s = ctx.createBufferSource(), a = ctx.createAnalyser(), d = new Uint8Array(256); a.fftSize = 512; s.buffer = b; s.connect(a); a.connect(ctx.destination); let raf, over = false; const end = () => { if (over) return; over = true; cancelAnimationFrame(raf); clearTimeout(g); level(0); if (playing?.s === s) playing = null; ok(); }, g = setTimeout(end, b.duration * 1000 + 1500); const look = () => { a.getByteTimeDomainData(d); let m = 0; for (const v of d) m += Math.abs(v - 128); level(Math.min(1, m / d.length / 17)); raf = requestAnimationFrame(look); }; s.onended = end; playing = { s, end }; s.start(); look(); });
+  }
+  function cut() { const p = playing; playing = null; if (p) { try { p.s.onended = null; p.s.stop(); } catch { /* done */ } p.end(); } }
+  return { can, wake, open, close, listen, play, cut, live: () => mic?.getAudioTracks()[0]?.readyState === 'live' };
+})();

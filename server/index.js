@@ -8,7 +8,7 @@ import { Worker } from 'node:worker_threads';
 import * as cfg from './config.js';
 cfg.prepare();
 const { all, one, run, kv, secret, uid, search, unindex, log } = await import('./db.js');
-const eng = await import('./engines.js'), brain = await import('./brain.js'), flows = await import('./flows.js'), mcp = await import('./mcp.js'), ws = await import('./workspace.js'), github = await import('./github.js'), growth = await import('./growth.js'), pulse = await import('./pulse.js'), { checkup, firstLight } = await import('./checkup.js'), push = await import('./push.js'), { bus, emit } = await import('./bus.js');
+const eng = await import('./engines.js'), conn = await import('./connections.js'), voice = await import('./voice.js'), { kit } = await import('./kit.js'), brain = await import('./brain.js'), flows = await import('./flows.js'), mcp = await import('./mcp.js'), ws = await import('./workspace.js'), github = await import('./github.js'), growth = await import('./growth.js'), pulse = await import('./pulse.js'), { checkup, firstLight } = await import('./checkup.js'), push = await import('./push.js'), { bus, emit } = await import('./bus.js');
 
 const PUB = path.join(cfg.ROOT, 'public'), KEY = secret('cookie'), OK_PASS = cfg.PASSCODE.length >= 8;
 const TYPES = { html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', ico: 'image/x-icon', woff2: 'font/woff2', mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', wav: 'audio/wav', pdf: 'application/pdf', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', csv: 'text/plain; charset=utf-8', wasm: 'application/wasm', glb: 'model/gltf-binary' };
@@ -35,7 +35,7 @@ const midnight = () => { const c = flows.clock(); return Date.now() - c.mins * 6
 const engines = () => cfg.ENGINES.map((id) => ({ id, label: cfg.NAMES[id], ...eng.status[id], login: eng.loginView(id), today: one('SELECT count(*) AS n FROM runs WHERE engine=? AND started>?', id, midnight()).n }));
 const rooms = () => all("SELECT r.id, r.title, r.repo, r.branch, r.site, r.preview, r.updated, (SELECT who||char(31)||kind||char(31)||substr(text,1,90) FROM messages m WHERE m.room=r.id AND m.kind IN ('chat','file','note') ORDER BY m.id DESC LIMIT 1) AS tail, (SELECT group_concat(DISTINCT who) FROM messages m WHERE m.room=r.id AND who IN ('claude','chatgpt','grok')) AS bots FROM rooms r WHERE archived=0 ORDER BY updated DESC").map((r) => { const [who, kind, text] = (r.tail || '').split('\x1f'); return { ...r, tail: r.tail ? { who, text: kind === 'file' ? 'Shared a file' : text } : null, bots: r.bots ? r.bots.split(',') : [] }; });
 const origin = (req) => `${HTTPS(req) ? 'https' : 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
-const state = (req) => ({ owner: cfg.OWNER, engines: engines(), rooms: rooms(), runs: brain.running(), decisions: brain.openDecisions(), flows: flows.list(), skills: growth.skills(), ideas: growth.proposals().length, pulse: pulse.states(), github: github.ready(), vapid: push.publicKey, alerts: all('SELECT endpoint FROM subs').length, library: Object.fromEntries(all('SELECT source, count(*) AS n FROM library GROUP BY source').map((r) => [r.source, r.n])), memories: one('SELECT count(*) AS n FROM memories').n, noVolume: cfg.NO_VOLUME, bridge: `${origin(req)}/mcp/x/${secret('bridge')}`, drop: `${origin(req)}/in/${secret('bridge')}` });
+const state = (req) => ({ owner: cfg.OWNER, engines: engines(), rooms: rooms(), runs: brain.running(), decisions: brain.openDecisions(), flows: flows.list(), skills: growth.skills(), ideas: growth.proposals().length, pulse: pulse.states(), github: github.ready(), vapid: push.publicKey, alerts: all('SELECT endpoint FROM subs').length, library: Object.fromEntries(all('SELECT source, count(*) AS n FROM library GROUP BY source').map((r) => [r.source, r.n])), memories: one('SELECT count(*) AS n FROM memories').n, noVolume: cfg.NO_VOLUME, voice: voice.ready() ? voice.picks() : null, gated: eng.gated.on, bridge: `${origin(req)}/mcp/x/${secret('bridge')}`, drop: `${origin(req)}/in/${secret('bridge')}` });
 
 const api = {
   'GET /state': (q, b, req) => state(req),
@@ -48,6 +48,9 @@ const api = {
   'POST /send': (q, b) => brain.send(b.room, b),
   'POST /stop': (q, b) => { brain.stop(b.id); return {}; },
   'POST /retry': (q, b) => ({ id: brain.retry(b.id) }),
+  'POST /github/login': () => github.signIn(), 'POST /github/cancel': () => { github.signStop(); return {}; }, 'POST /github/logout': () => { github.signOut(); return {}; },
+  'POST /voice/warm': () => voice.warm(), 'POST /voice/pick': (q, b) => voice.choose(b),
+  'GET /apps': async () => ({ ...conn.view(), github: github.how(), kit: await kit() }), 'POST /apps/look': () => conn.look(),
   'POST /decide': async (q, b) => ({ said: await brain.decide(b.id, !!b.ok) }),
   'POST /undo': async (q, b) => { await brain.undo(b.id); return {}; },
   'GET /files': (q) => { const r = brain.room(q.get('room')); return { files: ws.list(r.id, 400), preview: r.preview }; },
@@ -80,18 +83,26 @@ function sendFile(req, res, f, extra = {}) {
   if (m && (m[1] || m[2])) { const a = m[1] ? +m[1] : Math.max(0, s.size - +m[2]), z = m[1] && m[2] ? Math.min(+m[2], s.size - 1) : s.size - 1; if (a > z) { res.writeHead(416, { 'Content-Range': `bytes */${s.size}` }); return res.end(); } res.writeHead(206, { ...h, 'Content-Range': `bytes ${a}-${z}/${s.size}`, 'Content-Length': z - a + 1 }); return req.method === 'HEAD' ? res.end() : fs.createReadStream(f, { start: a, end: z }).on('error', () => res.destroy()).pipe(res); }
   res.writeHead(200, { ...h, 'Content-Length': s.size }); return req.method === 'HEAD' ? res.end() : fs.createReadStream(f).on('error', () => res.destroy()).pipe(res);
 }
+async function raw(req, max) { const a = []; let n = 0; for await (const c of req) { n += c.length; if (n > max) throw new Bad('That was too long. Try a shorter bit.', 413); a.push(c); } return Buffer.concat(a); }
 async function mcpHttp(req, res, ctx) {
   if (req.method === 'OPTIONS') { res.writeHead(204, { Allow: 'POST, OPTIONS' }); return res.end(); }
   if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); return res.end(); }
   const m = await body(req, 5e6); if (process.env.MCP_LOG) console.log('mcp', ctx.engine || 'app', JSON.stringify(m).slice(0, 400)); const out = Array.isArray(m) ? (await Promise.all(m.slice(0, 20).map((x) => mcp.rpc(ctx, x)))).filter(Boolean) : await mcp.rpc(ctx, m);
   if (!out || (Array.isArray(out) && !out.length)) { res.writeHead(202); return res.end(); } json(res, out);
 }
-const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Permissions-Policy': 'camera=(), geolocation=()', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" };
+const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Permissions-Policy': 'camera=(), geolocation=(), microphone=(self)', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" };
 
 async function handle(req, res) {
   const u = new URL(req.url, 'http://x'), p = u.pathname;
   if (p === '/health') return json(res, { ok: true });
   if (p === '/mcp/run') { const c = brain.tokens.get((req.headers.authorization || '').replace(/^Bearer /, '')); if (!c || !/^(127\.|::1|::ffff:127\.)/.test(req.socket.remoteAddress || '')) { if (process.env.MCP_LOG) console.log('mcp denied', req.method, req.headers.authorization, req.headers['user-agent'], req.socket.remoteAddress); return json(res, { error: 'unauthorized' }, 401); } return mcpHttp(req, res, c); }
+  if (p === '/gate' && req.method === 'POST') { // asked by the official tools before every connected-app action
+    const c = brain.tokens.get((req.headers.authorization || '').replace(/^Bearer /, '')); if (!c || !/^(127\.|::1|::ffff:127\.)/.test(req.socket.remoteAddress || '')) return json(res, { allow: false, reason: 'This action is not part of a live task, so it did not run.' }, 401);
+    const b = await body(req, 5e6), d = conn.describe(b.tool, b.input); if (d.safe) { log(c.engine, c.room, `Looked in ${d.app}: ${d.act}`); return json(res, { allow: true }); }
+    if (c.review) return json(res, { allow: false, reason: 'Reviews only read. Nothing was changed.' });
+    const h = brain.hold(c, { title: d.title, sub: d.sub }); res.on('close', () => { if (!res.writableEnded) brain.letGo(h.id); }); const ok = await h.answer; log(c.engine, c.room, `${ok ? 'Did' : 'Did not'} ${d.act} in ${d.app}`);
+    return json(res, ok ? { allow: true } : { allow: false, reason: `${cfg.NAMES.you} said no, so this did not run. Do not try it another way.` });
+  }
   let m;
   if ((m = /^\/mcp\/x\/([0-9a-f]{48})$/.exec(p)) && eq(m[1], secret('bridge'))) return mcpHttp(req, res, {});
   if ((m = /^\/in\/([0-9a-f]{48})$/.exec(p)) && req.method === 'POST' && eq(m[1], secret('bridge'))) { const b = await body(req); await ready; const id = (b.room && one('SELECT id FROM rooms WHERE archived=0 AND (id=? OR lower(title)=lower(?))', String(b.room), String(b.room))?.id) || one("SELECT id FROM rooms WHERE title='Inbox' AND archived=0")?.id || brain.createRoom('Inbox'); brain.send(id, { text: b.text, to: b.to || 'o' }); return json(res, { ok: true, room: id }); }
@@ -106,6 +117,8 @@ async function handle(req, res) {
     if (p === '/api/login' && req.method === 'POST') { const gate = tries(req), until = Math.max(gate.lock, flood.lock); if (Date.now() < until) throw new Bad(`Too many tries. Wait ${Math.ceil((until - Date.now()) / 1000)} seconds.`, 429); const b = await body(req); if (!OK_PASS || !eq(b.passcode || '', cfg.PASSCODE)) { if (++gate.n >= 5) gate.lock = Date.now() + Math.min(3600e3, 15e3 * 2 ** (gate.n - 5)); if (Date.now() - flood.at > 60e3) { flood.at = Date.now(); flood.n = 0; } if (++flood.n >= 60) { flood.lock = Date.now() + 20e3; flood.n = 0; } throw new Bad('That passcode did not match.', 401); } gates.delete(gate.key); const x = String(Date.now() + 90 * 864e5); return json(res, {}, 200, { 'Set-Cookie': `os=${x}.${sign(x)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${90 * 86400}${HTTPS(req) ? '; Secure' : ''}` }); }
     if (!authed(req)) throw new Bad('Sign in again.', 401);
     if (p === '/api/logout') return json(res, {}, 200, { 'Set-Cookie': 'os=; Path=/; HttpOnly; Max-Age=0' });
+    if (p === '/api/voice/hear' && req.method === 'POST') return json(res, await voice.hear(await raw(req, 4e6)));
+    if (p === '/api/voice/say' && req.method === 'POST') { const b = await body(req), w = await voice.say(b.who, b.text, b.voice); res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': w.length, 'Cache-Control': 'no-store' }); return res.end(w); }
     if (p === '/api/events') { const id = uid(); res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' }); res.write(`retry: 2000\ndata: ${JSON.stringify({ type: 'hello', data: id })}\n\n`); clients.set(id, { res, visible: true }); res.on('close', () => clients.delete(id)); return; }
     if (p === '/api/upload' && req.method === 'PUT') { const r = brain.room(u.searchParams.get('room')), f = await toDisk(req, 300e6); try { const n = path.basename((u.searchParams.get('name') || 'file').replace(/[\\/]/g, '_')).replace(/[^\p{L}\p{N}._ -]/gu, '_').replace(/^\.+/, '') || 'file', rel = ws.unique(r.id, 'uploads/' + n); return json(res, { path: ws.put(r.id, rel, fs.readFileSync(f)) }); } finally { fs.rmSync(f, { force: true }); } }
     if (p === '/api/import' && req.method === 'PUT') { const f = await toDisk(req, 4e9); try { const r = await new Promise((ok, no) => { const w = new Worker(new URL('./import-worker.js', import.meta.url), { workerData: { file: f }, resourceLimits: { maxOldGenerationSizeMb: 3000 } }); w.once('message', (x) => x.error ? no(new Bad(x.error)) : ok(x.ok)); w.once('error', (e) => no(new Bad(/memory|heap/i.test(e.message) ? 'That export is too big for this server size. Give the Railway service more memory and try again.' : e.message))); w.once('exit', () => no(new Bad('The import stopped early.'))); }); log('you', '', `Brought in ${r.added} past chats`); emit('refresh', 'library'); return json(res, r); } finally { fs.rmSync(f, { force: true }); } }
@@ -120,7 +133,7 @@ let signedIn; const ready = new Promise((ok) => { signedIn = ok; }); // just aft
 const server = http.createServer((req, res) => { handle(req, res).catch((e) => { if (!(e instanceof Bad) && !(e instanceof URIError)) console.error(req.method, req.url.replace(/[0-9a-f]{48}/, '…'), e.message); if (res.headersSent) return res.destroy(); json(res, { error: e.code === 'ENOSPC' ? 'The server is out of storage.' : e.message || 'Something went wrong.' }, e.status || 400); }); });
 server.requestTimeout = 0; server.headersTimeout = 60000; server.keepAliveTimeout = 65000;
 
-eng.configure();
+conn.guard(); eng.configure();
 server.listen(cfg.PORT, async () => {
   console.log(`Oddman OS is up on ${cfg.PORT}. Data in ${cfg.DATA}.${OK_PASS ? '' : ' Set PASSCODE (8+ characters) to unlock it.'}`);
   await eng.checkAll().catch((e) => console.error('Sign-in check:', e.message)); signedIn(); console.log(`Signed in: ${cfg.ENGINES.filter((e) => eng.status[e].on).join(', ') || 'nobody yet'}.`); emit('refresh', 'engines');

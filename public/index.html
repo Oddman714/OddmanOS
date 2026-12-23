@@ -8,6 +8,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Oddman OS">
+<meta name="color-scheme" content="light dark">
+<meta name="darkreader-lock">
 <meta name="theme-color" content="#f7f7f8">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -23,10 +25,13 @@
 <section id="flows" class="v" aria-label="Flows"></section>
 <section id="library" class="v" aria-label="Library"></section>
 <section id="engines" class="v" aria-label="Engines"></section>
+<section id="apps" class="v" aria-label="Connections"></section>
 <section id="call" class="v" aria-label="Group call"></section>
 <button id="scrim" data-do="closeAll" aria-label="Close"></button>
 <button id="grid" class="glass top tap" style="right:12px" data-do="deck" aria-label="Open spaces"><span class="dots"></span></button>
 <nav id="isle" aria-label="Open spaces"></nav>
+<button id="nub" class="glass solid" data-do="nub" aria-label="Show the tabs"></button>
+<button id="nib" class="glass solid" data-do="nib" aria-label="Show the message bar"></button>
 <nav id="rail" aria-label="Main"></nav>
 <div id="isleP" class="glass solid"></div>
 <div id="deck" class="scroll"></div>
@@ -50,6 +55,7 @@
 </main>
 <script src="cast.js"></script>
 <script src="light.js"></script>
+<script src="vox.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

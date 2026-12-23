@@ -90,3 +90,22 @@ test('the locked door', async () => {
     const rg = await f(`/p/${pv}/${pth}`, { headers: { Range: 'bytes=0-6' } }); assert.equal(rg.status, 206); assert.equal(await rg.text(), '<script'); for (let i = 0; i < 6; i++) await post('/api/login', { passcode: 'no' }); assert.equal((await post('/api/login', { passcode: 'correct-horse' })).status, 429);
   } finally { c.kill(); }
 });
+
+test('connected apps: looking is free, changing always asks', async () => {
+  const { read, describe } = await import('../server/tools.js');
+  for (const n of ['mcp__claude_ai_Gmail__search_threads', 'mcp__claude_ai_Google_Calendar__list_events', 'mcp__claude_ai_Google_Drive__read_file_content', 'gmail__get_thread', 'mcp__codex_apps__gmail_search_emails', 'mcp__claude_ai_Notion__notion-fetch', 'mcp__claude_ai_Slack__slackReadChannel']) assert.equal(read(n).safe, true, n);
+  for (const n of ['mcp__claude_ai_Gmail__send_email', 'mcp__claude_ai_Gmail__create_draft', 'mcp__claude_ai_Google_Calendar__delete_event', 'mcp__codex_apps__gmail_send_email', 'gmail__get_and_send', 'mcp__x__execute_query', 'mcp__x__frobnicate', 'mcp__claude_ai_Slack__listAndDeleteAll', 'weird', '']) assert.equal(read(n).safe, false, n);
+  assert.equal(read('mcp__claude_ai_Google_Calendar__list_events').app, 'Google Calendar'); assert.equal(read('mcp__codex_apps__gmail_send_email').app, 'Gmail');
+  const d = describe('mcp__claude_ai_Gmail__send_email', { body: 'Hi', subject: 'S', to: ['a@b.co'] }); assert.equal(d.title, 'Send email in Gmail?'); assert.equal(d.sub, 'To: a@b.co\nSubject: S\nBody: Hi');
+});
+test('the gate says no when it cannot get an answer', async () => {
+  const { spawnSync } = await import('node:child_process'); const go = (input, port = 9) => spawnSync(process.execPath, ['server/gate.cjs', 'claude', String(port)], { input, encoding: 'utf8' });
+  assert.equal(go(JSON.stringify({ tool_name: 'mcp__gmail__send_email', tool_input: {} })).status, 2); assert.equal(go('not json').status, 2); assert.equal(go(JSON.stringify({ tool_name: 'mcp__oddman__memory_save' })).status, 0);
+});
+test('connected apps are read from each tool', async () => {
+  const c = await import('../server/connections.js'); const l = c.parseClaude('Checking MCP server health\n\nclaude.ai Gmail: https://gmail.example/mcp - \u2714 Connected\nclaude.ai Slack: https://slack.example/mcp - ! Needs authentication\nother: https://x - \u2714 Connected\n');
+  assert.deepEqual(l.map((a) => [a.name, a.on]), [['Gmail', true], ['Slack', false]]); assert.deepEqual(c.parseInit([{ name: 'claude.ai Google Drive', status: 'connected' }, { name: 'oddman', status: 'connected' }]).map((a) => a.name), ['Google Drive']);
+});
+test('voice puts misheard names right and leaves other words alone', async () => {
+  const { names } = await import('../server/voice.js'); assert.equal(names('God please send the email.'), 'Claude please send the email.'); assert.equal(names('Hey cloud, push it to get hub.'), 'Hey Claude, push it to GitHub.'); assert.equal(names('Save it to the cloud.'), 'Save it to the cloud.'); assert.equal(names('Oh my god that is good'), 'Oh my god that is good'); assert.equal(names('Ask chat GPT.'), 'Ask ChatGPT.');
+});

@@ -115,7 +115,7 @@ async function start(r) {
 const MEDIA = /\.(png|jpe?g|webp|gif|svg|mp4|webm|mp3|wav|html?|pdf|md|csv|zip|xlsx|docx|pptx)$/i;
 function finish(r, out = {}, { before = '', after = '', diff = [] } = {}) {
   if (stopping) return; // a restart picks this run back up
-  const passes = later.get(r.id) || [], end = Date.now(), trail = live.get(r.id)?.steps || [], t0 = one('SELECT started FROM runs WHERE id=?', r.id)?.started; live.delete(r.id); later.delete(r.id);
+  const passes = later.get(r.id) || [], end = Date.now(), trail = live.get(r.id)?.steps || [], t0 = one('SELECT started FROM runs WHERE id=?', r.id)?.started; live.delete(r.id); later.delete(r.id); for (const [k, w] of waiting) if (w.run === r.id) letGo(k);
   const ok = !out.error && !out.stopped, text = (out.text || '').trim();
   run('UPDATE runs SET status=?, error=?, ended=? WHERE id=?', out.stopped ? 'stopped' : ok ? 'done' : 'failed', out.error || '', Date.now(), r.id);
   const made = diff.filter((d) => d.how !== 'D' && !d.path.startsWith('uploads/')), meta = { run: r.id, ...(diff.length ? { changed: diff.length, undo: before } : {}), ...(r.voice ? { voice: true } : {}), ...(trail.length ? { steps: trail.slice(-40).map((s, i, a) => [s[0], Math.max(0, Math.round(((a[i + 1]?.[1] || end) - s[1]) / 1000)), s[2]]), count: trail.length, secs: Math.max(1, Math.round((end - (t0 || trail[0][1])) / 1000)) } : {}) };
@@ -149,9 +149,13 @@ export function pass(ctx, to, task) {
 /* ---------- decisions ---------- */
 export const openDecisions = () => all("SELECT d.*, r.title AS place FROM decisions d JOIN rooms r ON r.id=d.room WHERE d.status='open' ORDER BY d.id").map((d) => ({ ...d, action: undefined }));
 export function ask(roomId, who, { title, sub = '', yes = 'Yes', no = 'No', action = {} }) {
-  const id = Number(run('INSERT INTO decisions(room,who,title,sub,yes,no,action,ts) VALUES(?,?,?,?,?,?,?,?)', roomId, who, String(title).slice(0, 120), String(sub).slice(0, 400), String(yes).slice(0, 24), String(no).slice(0, 24), JSON.stringify(action), Date.now()).lastInsertRowid);
+  const id = Number(run('INSERT INTO decisions(room,who,title,sub,yes,no,action,ts) VALUES(?,?,?,?,?,?,?,?)', roomId, who, String(title).slice(0, 120), String(sub).slice(0, 900), String(yes).slice(0, 24), String(no).slice(0, 24), JSON.stringify(action), Date.now()).lastInsertRowid);
   emit('decisions', openDecisions()); notify(`${NAMES[who]} needs you`, title, '/#now').catch(() => {}); return id;
 }
+// An app action that is paused mid-turn. Resolves the moment he answers, or as false if the turn ends first.
+const waiting = new Map();
+export function hold(ctx, d) { const id = ask(ctx.room, ctx.engine, { ...d, no: d.no || 'No', yes: d.yes || 'Yes, do it', action: { type: 'tool', run: ctx.run } }); const L = live.get(ctx.run); if (L) { L.tool = 'Getting your yes'; emit('live', { id: ctx.run, room: ctx.room, engine: ctx.engine, text: L.text.slice(-6000), tool: L.tool, steps: L.steps.slice(-4).map((s) => s[0]), count: L.steps.length }); } return { id, answer: new Promise((ok) => waiting.set(id, { run: ctx.run, ok })) }; }
+export function letGo(id) { const w = waiting.get(id); if (!w) return; waiting.delete(id); run("UPDATE decisions SET status='gone' WHERE id=? AND status='open'", id); emit('decisions', openDecisions()); w.ok(false); }
 export async function decide(id, ok) {
   const d = one("SELECT * FROM decisions WHERE id=? AND status='open'", Number(id)); if (!d) throw new Error('That one is already settled.');
   const changed = run("UPDATE decisions SET status=? WHERE id=? AND status='open'", ok ? 'yes' : 'no', d.id).changes; if (!changed) throw new Error('That one is already settled.');
@@ -161,6 +165,7 @@ export async function decide(id, ok) {
     try { const r = await github.push(d.room, a.message, a.plan); const t = `Pushed ${r.files} ${r.files === 1 ? 'file' : 'files'} to ${a.plan.repo}.`; say(d.room, 'o', t, { kind: 'note', meta: { url: r.url } }); return t; }
     catch (e) { run("UPDATE decisions SET status='failed' WHERE id=?", d.id); say(d.room, 'o', `The push did not go through. ${e.message}`, { kind: 'note' }); throw e; }
   }
+  if (a.type === 'tool') { const w = waiting.get(d.id); waiting.delete(d.id); if (!w) return 'That one had already timed out, so nothing was done.'; w.ok(ok); return ok ? `${NAMES[d.who]} is doing it.` : 'Stopped. Nothing was changed.'; }
   if (a.type === 'flow') { hooks.flowAnswer(a, ok); return ok ? 'On it.' : 'Stopped there.'; }
   say(d.room, 'you', `${d.title} ${ok ? d.yes : d.no}.`, {});
   if (eng.status[d.who]?.on) queue({ room: d.room, engine: d.who, task: `${NAMES.you} answered your question "${d.title}": ${ok ? d.yes : d.no}. Carry on from there.`, title: d.title });
@@ -174,6 +179,7 @@ export async function undo(messageId) {
 
 /* ---------- restart ---------- */
 export function recover() {
+  for (const d of all("SELECT id, action FROM decisions WHERE status='open'")) if (JSON.parse(d.action).type === 'tool') run("UPDATE decisions SET status='gone' WHERE id=?", d.id);
   for (const r of all("SELECT * FROM runs WHERE status='running'")) { if (r.tries < 2) run("UPDATE runs SET status='queued', task=? WHERE id=?", r.task.startsWith('(You were cut off') ? r.task : `(You were cut off by a restart partway through. Check what is already done, then finish.) ${r.task}`, r.id); else { run("UPDATE runs SET status='failed', error='Interrupted twice by a restart.' WHERE id=?", r.id); if (r.flowrun) hooks.flowStep(r, false, false); } }
 }
 export function shutdown() { stopping = true; for (const l of live.values()) l.stop?.(); }
