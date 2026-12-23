@@ -26,6 +26,7 @@
 <section id="library" class="v" aria-label="Library"></section>
 <section id="engines" class="v" aria-label="Engines"></section>
 <section id="apps" class="v" aria-label="Connections"></section>
+<section id="settings" class="v" aria-label="Settings"></section>
 <section id="call" class="v" aria-label="Group call"></section>
 <button id="scrim" data-do="closeAll" aria-label="Close"></button>
 <button id="grid" class="glass top tap" style="right:12px" data-do="deck" aria-label="Open spaces"><span class="dots"></span></button>
@@ -42,7 +43,8 @@
 <button class="tool tap" data-do="tool" data-a="claude|Build "><span class="bot" data-bot="claude" aria-hidden="true"></span>Build</button>
 <button class="tool tap" data-do="tool" data-a="chatgpt|Research "><span class="bot" data-bot="chatgpt" aria-hidden="true"></span>Research</button>
 <button class="tool tap" data-do="all"><span class="bot" data-bot="o" aria-hidden="true"></span>Ask everyone</button>
-<button class="tool tap" data-do="tool" data-a="o|flow"><span class="bot" data-bot="o" data-mood="work" aria-hidden="true"></span>Automate</button></div><div id="skillRow"></div></div>
+<button class="tool tap" data-do="tool" data-a="o|flow"><span class="bot" data-bot="o" data-mood="work" aria-hidden="true"></span>Automate</button></div>
+<button class="goalrow tap" data-do="goal"><span class="bot" data-bot="claude" aria-hidden="true"></span><span class="bot" data-bot="chatgpt" aria-hidden="true"></span><span class="bot" data-bot="grok" aria-hidden="true"></span><span class="grow"><span class="b" style="display:block">Give them a goal</span><span class="sub">One leads, the others pitch in</span></span></button><div id="skillRow"></div></div>
 <form id="bar" class="glass solid lift" autocomplete="off"><div id="barFiles" style="display:flex;gap:6px;overflow:auto;padding:0 4px"></div><textarea id="ask" rows="1" placeholder="Ask anything" aria-label="Message" enterkeyhint="send"></textarea><div class="in">
 <button type="button" class="ic rd tap" data-do="tray" data-a="tools" aria-label="Tools"><svg id="plusI" style="transition:transform .55s var(--pop)" width="20" height="20" viewBox="0 0 18 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 2.500v13M2.500 9h13"/></svg></button>
 <button type="button" id="barWho" class="tap" data-do="tray" data-a="who" aria-label="Choose who takes it"><span class="bot" data-bot="o" data-liquid="1" aria-hidden="true" style="--s:40px"></span><span id="whoName">Auto</span></button><span class="grow"></span>
@@ -57,6 +59,7 @@
 <script src="cast.js"></script>
 <script src="light.js"></script>
 <script src="vox.js"></script>
+<script src="liquid.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

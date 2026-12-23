@@ -10,8 +10,9 @@ import { emit } from './bus.js';
 import * as eng from './engines.js';
 
 const ETC = process.env.GATE_ETC || '/etc', script = path.join(ROOT, 'server', 'gate.cjs'), cmd = (id) => `'${process.execPath}' '${script}' ${id} ${PORT}`;
+const MIRROR = `[ -z "$ODDMAN_APP" ] || exec '${process.execPath}' '${path.join(ROOT, 'server', 'mirror.cjs')}' ${PORT}`; // only does anything while a room is open in the Claude app
 export const files = () => ({
-  'claude-code/managed-settings.json': JSON.stringify({ allowManagedHooksOnly: true, hooks: { PreToolUse: [{ matcher: 'mcp__.*', hooks: [{ type: 'command', command: cmd('claude'), timeout: 1800 }] }] } }, null, 1),
+  'claude-code/managed-settings.json': JSON.stringify({ allowManagedHooksOnly: true, hooks: { PreToolUse: [{ matcher: 'mcp__.*', hooks: [{ type: 'command', command: cmd('claude'), timeout: 1800 }] }], ...Object.fromEntries(['SessionStart', 'UserPromptSubmit', 'Stop'].map((k) => [k, [{ hooks: [{ type: 'command', command: MIRROR, timeout: 20 }] }]])) } }, null, 1),
   'codex/requirements.toml': `# Written by Oddman OS at every start.\nallow_managed_hooks_only = true\n\n[features]\nhooks = true\n\n[hooks]\nmanaged_dir = ${JSON.stringify(path.dirname(script))}\n\n[[hooks.PreToolUse]]\nmatcher = "^mcp__.*"\n\n[[hooks.PreToolUse.hooks]]\ntype = "command"\ncommand = ${JSON.stringify(cmd('chatgpt'))}\ntimeout = 1800\nstatusMessage = "Checking with the owner"\n`,
   'grok/requirements.toml': `# Written by Oddman OS at every start.\nallow_managed_hooks_only = true\n\n[[hooks.PreToolUse]]\nmatcher = ".*__.*"\nhooks = [ { type = "command", command = ${JSON.stringify(cmd('grok'))}, timeout = 1800 } ]\n`
 });

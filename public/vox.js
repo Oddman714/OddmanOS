@@ -15,13 +15,13 @@ window.Vox = (() => {
   function close() { frame = null; cut(); for (const t of mic?.getTracks() || []) t.stop(); mic = null; try { node?.disconnect(); } catch { /* gone */ } node = null; try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch { /* fine */ } }
   function pcm(parts, rate) { let n = 0; for (const p of parts) n += p.length; const x = new Float32Array(n); let at = 0; for (const p of parts) { x.set(p, at); at += p.length; } const k = rate / 16000, m = Math.floor(n / k), o = new Int16Array(m); for (let i = 0; i < m; i++) { const a = Math.floor(i * k), b = Math.max(a + 1, Math.floor((i + 1) * k)); let s = 0; for (let j = a; j < b; j++) s += x[j] || 0; o[i] = Math.max(-1, Math.min(1, s / (b - a))) * 32767; } return o.buffer; }
   // Listens for one thing said. Learns the room's own noise first, so a fan or a TV does not count as talking.
-  function listen({ level = () => {}, began = () => {}, done, pre = null, quiet = 850, most = 45 }) {
-    let floor = .006, on = !!pre, run = 0, still = 0, keep = pre ? [...pre] : [], over = false; const ms = (n) => n / ctx.sampleRate * 1000;
+  function listen({ level = () => {}, began = () => {}, done, pre = null, quiet = 850, most = 45, pause = null }) {
+    let floor = .006, on = !!pre, run = 0, still = 0, hinted = false, keep = pre ? [...pre] : [], over = false; const ms = (n) => n / ctx.sampleRate * 1000;
     const end = (send) => { if (over) return; over = true; if (frame === f) frame = null; level(0); done(send && on ? pcm(keep, ctx.sampleRate) : null); };
     const f = (x) => {
       let s = 0; for (const v of x) s += v * v; const r = Math.sqrt(s / x.length), t = Math.max(.011, floor * 2.6), loud = r > (on ? t * .7 : t); if (!on && !loud) floor = floor * .94 + r * .06; level(Math.min(1, Math.max(0, r - floor) * 9)); keep.push(x);
       if (!on) { run = loud ? run + ms(x.length) : 0; if (keep.length > 26) keep.shift(); if (run > 90) { on = true; still = 0; began(); } return; }
-      still = loud ? 0 : still + ms(x.length); if (still > quiet || ms(keep.length * 1024) > most * 1000) end(true);
+      still = loud ? 0 : still + ms(x.length); if (loud) hinted = false; else if (pause && !hinted && still > 300) { hinted = true; const mine = keep.length; pause(pcm(keep, ctx.sampleRate), () => { if (!over && hinted && keep.length - mine < 60) end(true); }); } if (still > quiet || ms(keep.length * 1024) > most * 1000) end(true);
     };
     frame = f; if (on) began(); return { finish: () => end(true), stop: () => end(false) };
   }

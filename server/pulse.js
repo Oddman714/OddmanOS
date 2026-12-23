@@ -5,6 +5,7 @@ import * as github from './github.js';
 import { okSite, safe } from './net.js';
 import { emit } from './bus.js';
 import { notify } from './push.js';
+import * as budget from './budget.js';
 
 const cache = new Map();
 export { okSite };
@@ -25,6 +26,7 @@ export async function read(id, fresh = false) {
   p.state = verdict(p); cache.set(r.id, p); return p;
 }
 export function setSite(id, site) { const r = brain.room(id); run('UPDATE rooms SET site=? WHERE id=?', okSite(site), r.id); cache.delete(r.id); }
+export const setFix = (id, on) => { run('UPDATE rooms SET autofix=? WHERE id=?', +!!on, brain.room(id).id); emit('refresh', 'rooms'); };
 export async function fix(id) {
   const r = brain.room(id), p = await read(r.id, true); if (p.state !== 'bad') throw new Error('Nothing looks broken right now.');
   brain.send(r.id, { to: 'claude', text: `${p.deploy?.state === 'failed' ? `The latest deploy of ${p.repo} failed.` : `${p.site} is not working. ${p.up?.note || ''}`} Find out why and fix it, then ask me before you push.${p.commits[0] ? ` The last commit was ${p.commits[0].sha.slice(0, 7)}.` : ''}` });
@@ -34,10 +36,10 @@ let busy = false; export const pause = { ms: 20000 };
 export async function watch() {
   if (busy) return; busy = true; try {
     const was = kv.get('pulse', {}), now = {};
-    for (const r of all("SELECT id, title FROM rooms WHERE archived=0 AND (repo<>'' OR site<>'') ORDER BY updated DESC LIMIT 12")) {
+    for (const r of all("SELECT id, title, autofix FROM rooms WHERE archived=0 AND (repo<>'' OR site<>'') ORDER BY updated DESC LIMIT 12")) {
       let p; try { p = await read(r.id, true); if (p.state === 'bad' && was[r.id] !== 'bad' && p.deploy?.state !== 'failed') { await new Promise((x) => setTimeout(x, pause.ms)); p = await read(r.id, true); } } catch { now[r.id] = was[r.id]; continue; } // a single missed answer is not an outage
       now[r.id] = p.state === 'quiet' && was[r.id] ? was[r.id] : p.state; if (was[r.id] === now[r.id]) continue; emit('pulse', p);
-      if (p.state === 'bad' && was[r.id]) { brain.say(r.id, 'o', `${r.title} needs a look. ${why(p)}`, { kind: 'note', meta: { fix: true } }); log('o', r.id, `Went down: ${why(p)}`); notify(`${r.title} needs a look`, why(p), `/#room-${r.id}`).catch(() => {}); }
+      if (p.state === 'bad' && was[r.id]) { brain.say(r.id, 'o', `${r.title} needs a look. ${why(p)}`, { kind: 'note', meta: { fix: true } }); log('o', r.id, `Went down: ${why(p)}`); if (r.autofix && budget.left() > 0) { const k = `${r.id}|${p.deploy?.sha || p.commits[0]?.sha || new Date().toDateString()}`; if (kv.get('fixed', '') !== k) { kv.set('fixed', k); fix(r.id).catch((e) => log('o', r.id, `Could not start a fix: ${e.message}`)); } } notify(`${r.title} needs a look`, why(p), `/#room-${r.id}`).catch(() => {}); }
       else if (was[r.id] === 'bad' && p.state === 'good') { brain.say(r.id, 'o', `${r.title} is back up.`, { kind: 'note' }); log('o', r.id, 'Back up'); notify(`${r.title} is back up`, 'Everything is answering again.', `/#room-${r.id}`).catch(() => {}); }
     }
     kv.set('pulse', now);

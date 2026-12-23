@@ -64,10 +64,10 @@ void main(){
    float op=1.-w*1.1;if(op>.05){
     float ch=(smoothstep(.09,.02,length((fp-vec2(ex+.085,-.1))*vec2(.8,1.2)))+smoothstep(.09,.02,length((fp+vec2(ex+.085,.1))*vec2(.8,1.2))))*happy*front;c=mix(c,F,ch*.4);
     float El=eye(fp+vec2(ex,0.),-1.,id,lid.x*op),Er=eye(fp-vec2(ex,0.),1.,id,lid.y*op),E=min(El,Er),aa=.004+px*.62;
-    vec3 ec=dark>.5?vec3(.035,.035,.075):mix(vec3(1.,.995,.97),C,.18+.5*smoothstep(.02,-.12,fp.y));
-    if(dark<.5)c+=C*exp(-max(E,0.)*26.)*.42*front*(.6+.4*glow);
+    vec3 ec=vec3(.035,.035,.075);
+    if(dark<.5)c+=C*exp(-max(E,0.)*26.)*.2*front*(.6+.4*glow);
     c=mix(c,ec,smoothstep(aa,-aa,E)*front*op);
-    if(dark>.5&&happy<.5&&dizzy<.5){vec2 hl=vec2(-.012,.045*min(lid.x,1.));float c1=min(length(fp+vec2(ex,0.)-hl),length(fp-vec2(ex,0.)-hl));c+=smoothstep(.02,.012,c1)*front*step(.45,lid.x)*.95;}
+    if(happy<.5&&dizzy<.5){vec2 hl=vec2(-.012,.045*min(lid.x,1.));float c1=min(length(fp+vec2(ex,0.)-hl),length(fp-vec2(ex,0.)-hl));c+=smoothstep(.02,.012,c1)*front*step(.45,lid.x)*.95;}
     float mo=mouth.x,sm=mouth.y;if(mo+abs(sm)>.04){vec2 q2=fp+vec2(0.,.165);float M;if(mo>.06){vec2 r=vec2(.036+.03*sm+.018*mo,.012+.062*mo);q2.y+=.012*sm;M=(length(q2/r)-1.)*min(r.x,r.y);}else{q2.y-=.05*sign(sm);M=max(abs(length(q2)-.064)-.011,q2.y*sign(sm)+.018);}
      vec3 mc=dark>.5?vec3(.05,.05,.1):mix(A*.35,ec,mo>.06?0.:1.);c=mix(c,mc,smoothstep(aa,-aa,M)*front*op*smoothstep(.04,.14,mo+abs(sm)));}}
    o=c;}

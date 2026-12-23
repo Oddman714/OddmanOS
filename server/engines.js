@@ -13,7 +13,7 @@ export const events = new EventEmitter();
 const BIN = { claude: process.env.CLAUDE_BIN || 'claude', chatgpt: process.env.CODEX_BIN || 'codex', grok: process.env.GROK_BIN || 'grok' };
 export const gated = { on: false }; // true once the approval gate is in place, see connections.js
 const EXTRA_ENV = JSON.parse(process.env.ENGINE_TEST_ENV || '{}');
-const strip = (s) => String(s).replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r/g, '');
+export const strip = (s) => String(s).replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r/g, '');
 
 function env(id, extra = {}) {
   const e = { HOME: dirs.home(id), PATH: process.env.PATH, LANG: 'C.UTF-8', TERM: 'dumb', NO_COLOR: '1', BROWSER: '/bin/true', SHELL: '/bin/bash', DISABLE_AUTOUPDATER: '1', GROK_DISABLE_AUTOUPDATER: '1' };
@@ -29,6 +29,11 @@ export function launch(id, args, { cwd, extra } = {}) {
   const c = spawn('/bin/sh', ['-c', 'umask 002; exec "$@"', 'sh', BIN[id], ...args], o);
   c.stdin.on('error', () => {});
   return c;
+}
+// The same launch inside a small terminal, for the one feature that insists on having one.
+export function wrapped(id, args, { cwd, extra } = {}) {
+  const o = { cwd: cwd || dirs.home(id), env: env(id, { ...extra, TERM: 'xterm', COLUMNS: '200', LINES: '50' }), detached: true, stdio: ['pipe', 'pipe', 'pipe'] }; if (IS_ROOT) { o.uid = UIDS[id]; o.gid = ROOM_GID; }
+  const q = (x) => `'${String(x).replace(/'/g, `'\\''`)}'`, c = spawn('/bin/sh', ['-c', 'umask 002; exec script -qfec "$1" /dev/null', 'sh', [BIN[id], ...args].map(q).join(' ')], o); c.stdin.on('error', () => {}); return c;
 }
 export const kill = (c) => { if (!c || c.exitCode !== null || c.signalCode) return; const go = (s) => { try { process.kill(-c.pid, s); } catch { try { c.kill(s); } catch { /* gone */ } } }; go('SIGTERM'); setTimeout(() => { if (c.exitCode === null && !c.signalCode) go('SIGKILL'); }, 12000).unref(); };
 export const quick = (id, args, ms = 45000) => new Promise((ok) => {
@@ -46,6 +51,7 @@ How to work:
 - Use the "oddman" tools. Look things up with library_search and memory_search before you ask ${NAMES.you} something he may have already told any of you. Call memory_save for durable facts, decisions and preferences he states, never for passwords or keys.
 - This is a real group chat. Talk to your teammates by name, disagree openly when you have a reason, give credit, and change your mind when they are right. Messages carry numbers like #12; use react to answer one with an emoji when that says it better than words, and read the reactions on yours.
 - Hand work over with pass_to when a teammate is better suited, with a complete task. Never pass work back and forth without progress. Don't pass if you can finish it yourself.
+- When he gives you a whole goal that needs two or more different kinds of work, take the lead: call take_lead once with two to eight clear steps, each given to whoever is best at it (Claude: code, writing, careful fixes. ChatGPT: planning, research, checking. Grok: pictures, video, what is happening right now), then end your turn with one sentence. The steps then run by themselves. Anything you can finish in one turn, just do it instead.
 - Use ask_owner only for a decision that is truly his. Publishing code goes through github_push, which always waits for his yes. Never spend money, delete things outside this folder, or post publicly by another route.
 - You may have ${NAMES.you}'s connected apps (mail, calendar, files and more). Read them freely when the task needs it. Anything that sends, creates, changes or deletes pauses by itself until he says yes on his phone, so just make the call with complete, correct details. If he says no, stop there.
 - This server can make and read Word, Excel, PowerPoint and PDF files (python-docx, openpyxl, python-pptx, pypdf, pdfplumber, reportlab, libreoffice, pandoc, pdftotext), edit images, audio and video (ffmpeg, imagemagick, pillow), and open pages in a real browser: "look <file or address> <picture.png>" saves a phone screenshot and prints any page errors. Use it to check pages and games before you say they work. Look at every document or picture you make before you share it.
@@ -120,7 +126,7 @@ export async function logout(id) { cancelLogin(id); await quick(id, id === 'clau
 
 /* ---------- one turn ---------- */
 const base = (p) => path.basename(String(p || ''));
-const label = (name, inp = {}) => {
+export const label = (name, inp = {}) => {
   const n = String(name || ''), o = n.match(/oddman[_.]*(\w+)$/)?.[1]; if (!o && n.includes('__')) { const x = readTool(n); return `${x.safe ? 'Checking' : 'Using'} ${x.app}`; }
   const m = o || n;
   if (/memory_save/.test(m)) return 'Saving that to memory'; if (/memory_search|library_|room_history/.test(m)) return 'Checking what we already know'; if (/pass_to/.test(m)) return 'Handing it over'; if (/ask_owner|github_push/.test(m)) return 'Getting your yes';
@@ -141,6 +147,8 @@ function command(id, r) {
   return { stdin: '', args: ['--prompt-file', r.promptFile, '--output-format', 'streaming-json', '--always-approve', '--rules', RULES(id), '--cwd', r.cwd, ...(r.model ? ['-m', r.model] : []), ...(r.sid ? ['-r', r.sid] : [])] };
 }
 
+// Claude kept on the line for a call: the same rules and the same approval gate as any other turn.
+export const liveArgs = (sid) => { const { args } = command('claude', { prompt: '', sid, model: 'sonnet' }); args.splice(1, 0, '--input-format', 'stream-json'); return [...args, '--effort', 'low']; };
 export function turn(id, r, on) {
   const out = { text: '', sid: r.sid || '', error: '', limit: false, auth: false, usage: null }; let live = '', stopped = false, err = '';
   if (id === 'grok') { const d = path.join(dirs.home(id), 'prompts'); folder(id, d); r.promptFile = path.join(d, r.id + '.txt'); fs.writeFileSync(r.promptFile, r.prompt, { mode: 0o600, flag: 'wx' }); if (IS_ROOT) fs.chownSync(r.promptFile, UIDS[id], ROOM_GID); }

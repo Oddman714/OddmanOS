@@ -22,6 +22,10 @@ Give the service at least 2 GB of memory. More helps when several bots work at o
 | `server/importer.js` | Reads the ChatGPT, Claude and Grok data exports |
 | `server/flows.js` | Scheduled chains and how much rope they get |
 | `server/github.js` | Pulls a repo in, pushes only after your yes |
+| `server/lead.js` | One bot runs a whole goal: steps, owners, final check |
+| `server/lines.js` | Keeps each bot on the line during a call |
+| `server/plans.js` | Reads how much of each plan is left |
+| `public/liquid.js` | The liquid in the plan tanks |
 | `public/cast.js` | The four characters |
 
 ## Good to know
@@ -54,7 +58,7 @@ When one bot answers, the others glance at it. Each glance is one small request:
 
 ## Voice
 
-Tap the black wave button to talk. Hearing (Whisper) and speaking (Piper) both run on this server, so nothing you say goes to a voice company, though your words then go to whichever bot answers. Say a name to pick who answers, and just start talking to cut someone off. Voice uses about 500 MB of memory while you talk and rests after 10 minutes.
+Tap the black wave button to talk. Hearing (Whisper) and speaking (Supertonic) both run on this server, so nothing you say goes to a voice company, though your words then go to whichever bot answers. Say a name to pick who answers. Otherwise the one best at it does, only one speaks at a time, and at most one other adds something. Start talking to cut someone off. During a call each bot stays on an open line, so it answers faster. Voice uses about 400 MB of memory while you talk, plus about 150 MB per bot on the line, and rests after 10 minutes.
 
 ## Live status and the system check
 
@@ -63,6 +67,22 @@ Link a repo to a room, or give the room its app address, and a status bar appear
 **Engines, System check** tests storage, undo, the walls between the bots, shared tools, GitHub, alerts and each sign-in. The button at the bottom asks each connected bot for a real reply, which uses a little of each plan.
 
 Every reply also keeps the steps behind it. Tap the "12 steps, 58s" line above a message to see them.
+
+## Settings, plans and the morning brief
+
+**Settings** holds the glass style, light or dark, motion, voices, plans, the morning brief and how much the bots may do alone.
+
+**Plans** (tap a bot's name, or open it in Settings) shows how much of each subscription is left, as reported by the official tools themselves. If a service does not say, the tank stays empty instead of guessing.
+
+**Morning brief** lists what finished, what got stuck and what needs you. It is put together from the server's own records, so it uses none of your plans.
+
+## Taking the lead
+
+Give a goal (plus button, *Give them a goal*) or just ask for something big. The bot best at it lays out two to eight steps, hands each to whoever suits it, checks the finished result, and may add up to three fixes. It only comes to you for a yes, a stuck step, or when the daily limit in Settings is reached. Pushing, sending and deleting still wait for your yes.
+
+## A room in the Claude app
+
+Room settings, **Open it in the Claude app** uses Claude's own Remote Control. The room appears under Code in the app. What you both say there is copied into the room, and Claude there is told what happened in the room since. Up to three rooms at once. ChatGPT and Grok have no equivalent yet.
 
 ## Skills and the weekly review
 

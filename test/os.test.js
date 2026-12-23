@@ -124,3 +124,31 @@ test('Grok Bot: one ticket, one answer, nothing without a ticket', async () => {
   const h = g.turn({ ctx: { run: 'r1', room, engine: 'grok', depth: 0 }, prompt: 'Make a cover' }, { tool() {} }); await new Promise((r) => setTimeout(r, 20)); assert.match(sent.message, /cover/); await call('save_file', { ticket: sent.ticket, path: 'a.txt', content: 'hi' }); assert.match((await call('files', { ticket: sent.ticket })).content[0].text, /a\.txt/); assert.equal((await call('save_file', { ticket: sent.ticket, path: '../../x', content: 'no' })).isError, true); await call('reply', { ticket: sent.ticket, text: 'Done' }); assert.equal((await h.done).text, 'Done');
   g.io.fetch = async () => new Response('', { status: 429 }); const bad = await g.turn({ ctx: { room }, prompt: 'x' }, { tool() {} }).done; assert.equal(bad.away, true); assert.match(bad.error, /hourly/); g.drop(); assert.equal(g.on(), false); assert.equal(g.tickets.size, 0);
 });
+
+test('plans: each reading becomes a true share left, and nothing is invented', async () => {
+  const { READ, sum } = await import('../server/plans.js'), now = Date.now(), iso = (h) => new Date(now + h * 36e5).toISOString();
+  const c = sum(READ.claude({ rate_limits_available: true, rate_limits: { five_hour: { utilization: 12, utilization_precise: 12.4, resets_at: iso(2) }, seven_day: { utilization: 58, resets_at: iso(70) } } })); assert.equal(c.used, 58); assert.equal(c.name, 'Week'); assert.equal(c.windows[0].used, 12.4);
+  assert.equal(sum(READ.claude({ rate_limits_available: false, rate_limits: null })), null); assert.equal(sum(READ.chatgpt({ rateLimits: {} })), null); assert.equal(sum(READ.grok({})), null);
+  const x = sum(READ.chatgpt({ rateLimits: { primary: { usedPercent: 100, windowDurationMins: 10080, resetsAt: Math.round(now / 1000) + 3600 } } })); assert.equal(x.used, 100); assert.equal(x.name, 'Week');
+  assert.equal(sum(READ.chatgpt({ rateLimits: { primary: { usedPercent: 90, windowDurationMins: 300, resetsAt: 1000 } } })).used, 0); // that window has already started over
+  const g = sum(READ.grok({ config: { creditUsagePercent: 37.5, currentPeriod: { start: iso(-100), end: iso(68) } } })); assert.equal(g.used, 37.5); assert.equal(g.name, 'Week');
+});
+test('taking the lead: limits, who does what, stuck steps and the daily ceiling', async () => {
+  const lead = await import('../server/lead.js'), budget = await import('../server/budget.js'), room = brain.createRoom('Lead'), on = { ...Object.fromEntries(['claude', 'chatgpt', 'grok'].map((e) => [e, eng.status[e].on])) };
+  for (const e of ['claude', 'chatgpt', 'grok']) eng.status[e].on = false; eng.status.claude.on = true; const ctx = (x = {}) => ({ room, engine: 'claude', depth: 0, ...x }), st = (n) => Array.from({ length: n }, (_, i) => ({ who: 'grok', title: `Step ${i}`, task: 'Do it' }));
+  assert.throws(() => lead.open(ctx(), { goal: 'x', steps: st(1) }), /two steps/); assert.throws(() => lead.open(ctx(), { goal: 'x', steps: st(9) }), /Keep it/); assert.throws(() => lead.open(ctx({ depth: 1 }), { goal: 'x', steps: st(2) }), /bigger job/); budget.setRules({ lead: false }); assert.throws(() => lead.open(ctx(), { goal: 'x', steps: st(2) }), /turned off/); budget.setRules({ lead: true });
+  const c = ctx(); lead.open(c, { goal: 'Ship it', steps: st(2) }); assert.equal(lead.get(c.opened).steps[0].who, 'claude'); /* Grok is not here, so the lead covers */ assert.throws(() => lead.open(ctx(), { goal: 'y', steps: st(2) }), /already a plan/);
+  const hold = brain.hooks.boardOpen; budget.setRules({ cap: 30 }); for (let i = 0; i < 40; i++) db.run("INSERT INTO runs(id,room,engine,task,status,depth,created) VALUES(?,?,'claude','x','done',1,?)", 'cap' + i, room, Date.now()); assert.equal(budget.left(), 0); hold(c.opened, true); assert.equal(lead.get(c.opened).status, 'waiting'); assert.equal(brain.openDecisions().filter((d) => d.room === room).length, 1);
+  lead.halt(c.opened); assert.equal(lead.get(c.opened).status, 'stopped'); assert.equal(brain.openDecisions().filter((d) => d.room === room).length, 0); budget.more(); assert.ok(budget.left() > 0); budget.setRules({ cap: 0 }); assert.equal(budget.left(), Infinity); assert.throws(() => budget.setRules({ cap: 7 }));
+  budget.setRules({ cap: 60 }); db.run("DELETE FROM runs WHERE id LIKE 'cap%'"); Object.assign(eng.status.claude, { on: on.claude }); for (const e of ['chatgpt', 'grok']) eng.status[e].on = on[e];
+});
+test('on a call the right one answers', () => {
+  const was = Object.fromEntries(['claude', 'chatgpt', 'grok'].map((e) => [e, eng.status[e].on])), room = brain.createRoom('Round table'); for (const e of ['claude', 'chatgpt', 'grok']) { eng.status[e].on = true; eng.rest(e, 0); }
+  const p = (t) => brain.pickAloud(t, room); assert.equal(p('Grok, what do you make of it?'), 'grok'); assert.equal(p('So what about you, ChatGPT?'), 'chatgpt'); assert.equal(p('hey Claude can you look'), 'claude'); assert.equal(p('can you fix the login bug'), 'claude'); assert.equal(p('make me a picture of a dragon'), 'grok'); assert.equal(p('give me a research plan'), 'chatgpt');
+  brain.say(room, 'grok', 'It is loud and I like it.'); assert.equal(p('why is that'), 'chatgpt'); assert.equal(p('yeah totally'), 'grok'); assert.notEqual(p('I was thinking we could head somewhere completely different with all this tonight'), 'grok');
+  for (const e of ['claude', 'chatgpt', 'grok']) eng.status[e].on = was[e];
+});
+test('morning brief tells only what happened', async () => {
+  const m = await import('../server/morning.js'), room = brain.createRoom('Night work'), t = Date.now(); db.run("INSERT INTO runs(id,room,engine,task,title,status,created,ended) VALUES('mb1',?,'claude','x','Fixed the jump','done',?,?)", room, t - 5000, t - 1000); db.run("INSERT INTO runs(id,room,engine,task,title,status,created,ended,peek) VALUES('mb2',?,'grok','x','Reading Claude','done',?,?,1)", room, t - 900, t - 500);
+  const b = m.make(t - 60000), mine = b.done.filter((d) => d.room === room); assert.equal(mine.length, 1); assert.equal(mine[0].text, 'Fixed the jump'); assert.match(b.say, /^Morning, /); assert.throws(() => m.set({ at: '25:00' })); assert.equal(m.set({ at: '06:15' }).at, '06:15');
+});

@@ -3,11 +3,11 @@ FROM debian:bookworm-slim AS voice
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates bzip2 && rm -rf /var/lib/apt/lists/*
 WORKDIR /v
 RUN set -e; R=https://github.com/k2-fsa/sherpa-onnx/releases/download; \
- curl -fsSL --retry 4 -o hear.tar.bz2 $R/asr-models/sherpa-onnx-whisper-base.en.tar.bz2; curl -fsSL --retry 4 -o say.tar.bz2 $R/tts-models/vits-piper-en_US-libritts_r-medium.tar.bz2; \
- echo "475bc7052ce299c007f6d5d5407ba8601f819a2867f6eecee510ed17df581542  hear.tar.bz2" | sha256sum -c -; echo "10dc268f3e371696d721486123e2705a9fc1faa113491979fde4d88dba1f1b1c  say.tar.bz2" | sha256sum -c -; \
+ curl -fsSL --retry 4 -o hear.tar.bz2 $R/asr-models/sherpa-onnx-whisper-base.en.tar.bz2; curl -fsSL --retry 4 -o say.tar.bz2 $R/tts-models/sherpa-onnx-supertonic-tts-int8-2026-03-06.tar.bz2; \
+ echo "475bc7052ce299c007f6d5d5407ba8601f819a2867f6eecee510ed17df581542  hear.tar.bz2" | sha256sum -c -; echo "8c74359f63edd5045d47747f65331f0f6dbcbc91d7e898dd756d631295fe3259  say.tar.bz2" | sha256sum -c -; \
  tar xjf hear.tar.bz2; tar xjf say.tar.bz2; mkdir -p /opt/voice/hear /opt/voice/say; \
  mv sherpa-onnx-whisper-base.en/base.en-encoder.int8.onnx sherpa-onnx-whisper-base.en/base.en-decoder.int8.onnx sherpa-onnx-whisper-base.en/base.en-tokens.txt /opt/voice/hear/; \
- mv vits-piper-en_US-libritts_r-medium/en_US-libritts_r-medium.onnx vits-piper-en_US-libritts_r-medium/tokens.txt vits-piper-en_US-libritts_r-medium/espeak-ng-data /opt/voice/say/; chmod -R a+rX /opt/voice; rm -rf /v/*
+ mv sherpa-onnx-supertonic-tts-int8-2026-03-06/* /opt/voice/say/; chmod -R a+rX /opt/voice; rm -rf /v/*
 
 FROM node:24-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl ripgrep python3 python3-pip unzip zip jq procps bubblewrap \

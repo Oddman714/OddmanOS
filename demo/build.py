@@ -6,5 +6,5 @@ h=h.replace('<title>Oddman OS</title>','<title>Oddman OS demo</title>\n<meta nam
 h=re.sub(r'<link rel="preload"[^\n]*\n','',h)
 ART='<script>window.ART={'+','.join("'%s':'data:image/webp;base64,%s'"%(n,base64.b64encode(open(P+n+'.webp','rb').read()).decode()) for n in [a+'-'+t for t in ('day','night') for a in ('o','bodies','claude','chatgpt','grok')])+'}</script>\n'
 h=h.replace('<link rel="stylesheet" href="app.css">','<style>'+css+'</style>').replace('viewport-fit=cover,','viewport-fit=cover,')
-for f in ('cast.js','light.js','vox.js','app.js'): h=h.replace(f'<script src="{f}"></script>',(ART+'<script>'+open(os.path.join(os.path.dirname(__file__),'demo.js')).read()+'</script>\n' if f=='cast.js' else '')+'<script>'+r(f)+'</script>')
+for f in ('cast.js','light.js','vox.js','liquid.js','app.js'): h=h.replace(f'<script src="{f}"></script>',(ART+'<script>'+open(os.path.join(os.path.dirname(__file__),'demo.js')).read()+'</script>\n' if f=='cast.js' else '')+'<script>'+r(f)+'</script>')
 open(os.path.join(os.path.dirname(__file__),'index.html'),'w').write(h);print(len(h))
