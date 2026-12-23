@@ -36,7 +36,7 @@ const visible = () => { if (!window.DEMO && sid) post('/visible', { id: sid, on:
 document.addEventListener('visibilitychange', () => { visible(); if (document.visibilityState === 'visible' && D.ready && Date.now() - beat > 45000) listen(); });
 
 /* ---------- drawing: keeps every character's element alive between updates ---------- */
-const KEEP = { CANVAS: new Set(['width', 'height', 'data-on', 'style']) };
+const KEEP = { CANVAS: new Set(['width', 'height', 'style']) };
 function same(a, b) { return a.nodeType === b.nodeType && a.nodeName === b.nodeName && (a.nodeType !== 1 || (a.getAttribute('data-k') || '') === (b.getAttribute('data-k') || '')); }
 function morph(a, b) {
   if (a.nodeType === 3) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
@@ -48,14 +48,14 @@ function morph(a, b) {
 }
 const fill = (n) => { if (n.nodeType === 1) for (const i of [n, ...n.querySelectorAll('[data-v]')]) if (i.hasAttribute('data-v') && i._v === undefined) i.value = i._v = i.getAttribute('data-v'); return n; };
 function kids(a, b) {
-  let x = a.firstChild; const keyed = new Map(); for (const c of a.children) { const k = c.getAttribute('data-k'); if (k) keyed.set(k, c); }
+  const own = (n) => { while (n?.dataset?.own) n = n.nextSibling; return n; }; let x = own(a.firstChild); const keyed = new Map(); for (const c of a.children) { const k = c.getAttribute('data-k'); if (k) keyed.set(k, c); }
   for (const y of [...b.childNodes]) {
     const k = y.nodeType === 1 ? y.getAttribute('data-k') : null; let hit = k ? keyed.get(k) : null; if (hit && hit.nodeName !== y.nodeName) hit = null;
-    if (hit) { if (hit !== x) a.insertBefore(hit, x); else x = x.nextSibling; keyed.delete(k); morph(hit, y); }
-    else if (!k && x && same(x, y)) { const n = x.nextSibling; morph(x, y); x = n; }
-    else { a.insertBefore(fill(y), x); Cast.env.dirty = true; }
+    if (hit) { if (hit !== x) a.insertBefore(hit, x); else x = own(x.nextSibling); keyed.delete(k); morph(hit, y); }
+    else if (!k && x && same(x, y)) { const n = own(x.nextSibling); morph(x, y); x = n; }
+    else a.insertBefore(fill(y), x);
   }
-  while (x) { const n = x.nextSibling; a.removeChild(x); x = n; }
+  while (x) { const n = own(x.nextSibling); a.removeChild(x); x = n; }
 }
 const put = (el, html) => { if (el._h === html) return; el._h = html; const t = document.createElement('template'); t.innerHTML = html; kids(el, t.content); };
 
@@ -166,18 +166,18 @@ const SHEET = {
 };
 
 /* ---------- paint ---------- */
-let queued = false, tileT, posed = ''; const calm = () => Cast.env.calm, slide = (el, d, ms = 460) => { if (!el || calm() || Math.abs(d) < 3) return; el.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: ms, easing: EASE, composite: 'add' }); }, EASE = window.CSS?.supports('transition-timing-function', 'linear(0,1)') ? getComputedStyle(document.documentElement).getPropertyValue('--soft').trim() : 'cubic-bezier(.22,1,.3,1)';
+let queued = false, tileT, posed = ''; const calm = () => Cast.env.calm, slide = (el, d, ms = 420) => { if (!el || calm() || !el.animate || Math.abs(d) < 3) return; el.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: ms, easing: 'cubic-bezier(.22,1,.36,1)' }); };
 const draw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; paint(); }); } };
 function paint() {
   const feed = U.view === 'room' ? $('#feed') : null, tall = feed?.scrollHeight || 0, stick = !feed || tall - feed.scrollTop - feed.clientHeight < 90, sheet0 = $('#sheet'), was = U.sheet && sheet0.classList.contains('on') ? sheet0.offsetHeight : 0;
-  const pose = [U.view, U.deck, U.isle, U.tray, U.sheet?.id].join(); if (pose !== posed) { posed = pose; Cast.env.busy = performance.now() + 380; Cast.env.dirty = true; }
   os.className = (U.day ? 'day' : 'night') + (U.sheet ? ' deep' : '');
   for (const v of Object.keys(V)) { const el = $('#' + v), on = U.view === v; el.className = 'v' + (on ? (U.deck ? ' back' : ' on') : '') + (v === 'now' && U.boot ? ' boot' : ''); if (on || el._h === undefined && v === 'now') put(el, V[v]()); el.inert = !on || U.deck; }
   const run = D.runs.length, name = U.isle ? 'Running now' : { now: run ? `${run} running` : 'All quiet', room: U.info?.title || 'Room', flows: 'Flows', library: 'Library', engines: 'Engines', call: 'Group call' }[U.view], isle = $('#isle');
-  put(isle, `<button ${act('isle')} aria-expanded="${U.isle}" aria-label="${e(name)}. Show what is running"><span class="cut">${e(name)}</span><span class="wv ${run || U.view === 'call' ? 'go' : ''}"><i></i><i></i><i></i><i></i></span></button><div class="isleIn">${D.runs.slice(0, 5).map((r) => `<div class="row" data-k="${r.id}" style="gap:6px;height:60px"><button class="row grow tap" style="gap:6px" ${act('room', r.room)}>${bot(r.engine, r.status === 'queued' ? 'idle' : r.tool ? 'work' : 'think', 50)}<span class="grow"><span class="b cut" style="display:block;font-size:15px">${e(r.title)}</span><span class="sub cut" style="display:block">${r.status === 'queued' ? 'Next in line' : e(r.tool || 'Thinking')}, ${e(r.place)}</span></span></button><button class="ic tap" style="background:var(--fill)" ${act('stop', r.id)} aria-label="Stop">${I.stop}</button></div>`).join('') || `<div class="row" style="gap:8px;height:64px">${bot('o', 'sleep', 54)}<span class="sub">Nothing is running. Give them something to do.</span></div>`}${U.view === 'room' ? `<button class="btn sm tap" style="width:100%;margin-top:6px" ${act('sheet', 'room')}>Room settings</button>` : ''}</div>`);
-  isle.className = 'glass solid' + (U.isle ? ' open' : ''); isle.style.setProperty('--w', Math.min(innerWidth - 136, 74 + name.length * 9) + 'px'); isle.style.setProperty('--ih', 62 + Math.max(1, Math.min(5, run)) * 62 + (U.view === 'room' ? 54 : 0) + 'px');
+  put(isle, `<button ${act('isle')} aria-expanded="${U.isle}" aria-label="${e(name)}. Show what is running"><span class="cut">${e(name)}</span><span class="wv ${run || U.view === 'call' ? 'go' : ''}"><i></i><i></i><i></i><i></i></span></button>`); put($('#isleP'), `<div class="isleIn">${D.runs.slice(0, 5).map((r) => `<div class="row" data-k="${r.id}" style="gap:6px;height:60px"><button class="row grow tap" style="gap:6px" ${act('room', r.room)}>${bot(r.engine, r.status === 'queued' ? 'idle' : r.tool ? 'work' : 'think', 50)}<span class="grow"><span class="b cut" style="display:block;font-size:15px">${e(r.title)}</span><span class="sub cut" style="display:block">${r.status === 'queued' ? 'Next in line' : e(r.tool || 'Thinking')}, ${e(r.place)}</span></span></button><button class="ic tap" style="background:var(--fill)" ${act('stop', r.id)} aria-label="Stop">${I.stop}</button></div>`).join('') || `<div class="row" style="gap:8px;height:64px">${bot('o', 'sleep', 54)}<span class="sub">Nothing is running. Give them something to do.</span></div>`}${U.view === 'room' ? `<button class="btn sm tap" style="width:100%;margin-top:6px" ${act('sheet', 'room')}>Room settings</button>` : ''}</div>`);
+  isle.className = 'glass solid' + (U.isle ? ' open' : ''); $('#isleP').className = 'glass solid' + (U.isle ? ' on' : ''); isle.style.setProperty('--w', Math.min(innerWidth - 136, 74 + name.length * 9) + 'px');
   const bk = $('#back'); bk.style.opacity = U.view === 'now' || U.deck ? 0 : 1; bk.style.visibility = U.view === 'now' || U.deck ? 'hidden' : 'visible'; $('#grid').className = 'glass top tap' + (U.deck ? ' x' : ''); $('#grid').setAttribute('aria-label', U.deck ? 'Close spaces' : 'Open spaces');
   const dk = $('#deck'); dk.className = U.deck ? 'on scroll' : 'scroll'; const tiles = () => put(dk, `<div class="tiles wrap">${[...D.rooms.slice(0, 8).map((r, i) => ({ k: r.id, t: r.title, s: r.tail?.text || 'Empty so far', b: r.bots.length ? r.bots : ['o'], a: act('room', r.id), two: i === 0, live: D.runs.some((x) => x.room === r.id) })), { k: 'new', t: 'New room', s: 'Start something', b: ['o'], a: act('newRoom') }, { k: 'sk', t: 'Skills', s: D.skills.length ? `${D.skills.length} saved` : 'One-tap jobs', b: ['o', 'claude'], a: act('sheet', 'skills') }, { k: 'fl', t: 'Flows', s: D.flows.length ? `${D.flows.length} set up` : 'Work that runs itself', b: ['o', 'grok'], a: act('go', 'flows') }, { k: 'li', t: 'Library', s: 'Past chats and memory', b: ['o'], a: act('go', 'library') }, { k: 'en', t: 'Engines', s: `${D.engines.filter((x) => x.on).length} of 3 connected`, b: BOTS, a: act('go', 'engines') }, { k: 'day', t: U.day ? 'Lights down' : 'Lights up', s: U.day ? 'Go to night' : 'Go to daylight', b: ['o'], a: act('lights') }].map((t, i) => `<button class="glass solid tile ${t.two ? 'two' : ''}" data-k="${t.k}" style="--i:${Math.min(i, 9)}" ${t.a}><span class="bots">${t.b.map((b) => `<span data-k="${b}">${bot(b, t.live ? 'work' : t.k === 'en' ? moodOf(b) : 'idle')}</span>`).join('')}</span><span class="b cut" style="font-size:17px;letter-spacing:-.01em;max-width:100%">${e(t.t)}</span><span class="sub cut" style="margin-top:2px;max-width:100%">${e(t.s)}</span></button>`).join('')}</div>`); if (U.deck) tiles(); else { clearTimeout(tileT); tileT = setTimeout(tiles, 700); }
+  const pose = [U.view, U.deck, U.isle, U.tray, U.sheet?.id].join(); if (pose !== posed) { posed = pose; Light.busy = performance.now() + 420; }
   const T = target(), has = !!($('#ask')?.value.trim() || U.files.length);
   $('#who').className = 'glass solid tray' + (U.tray === 'who' ? ' on' : ''); put($('#who'), `<div class="row" style="padding:10px 8px ${U.who !== 'o' && eng(U.who).models?.length ? 0 : 10}px">${['o', ...BOTS].map((b) => `<button class="who tap ${U.who === b ? 'sel2' : ''}" data-k="${b}" ${act('who', b)} aria-pressed="${U.who === b}">${bot(b, U.who === b ? 'done' : b !== 'o' && !eng(b).on ? 'sleep' : 'idle')}${b === 'o' ? 'Auto' : NAME[b]}</button>`).join('')}</div>${U.who !== 'o' && eng(U.who).models?.length ? `<div class="row" style="flex-wrap:wrap;justify-content:center;gap:6px;padding:10px 8px 12px">${[{ id: '', label: 'Default' }, ...eng(U.who).models].map((m) => `<button class="pill tap ${(U.model[U.who] || '') === m.id ? 'on' : ''}" data-k="${m.id}" ${act('model', m.id)}>${e(m.label)}</button>`).join('')}</div>` : ''}`);
   $('#tools').className = 'glass solid tray' + (U.tray === 'tools' ? ' on' : '');
@@ -187,7 +187,7 @@ function paint() {
   const sh = $('#sheet'); sh.className = 'glass solid' + (U.sheet ? ' on' : ''); if (U.sheet) { const [t, b] = SHEET[U.sheet.id](); put(sh, `<div class="hd"><h2 class="b cut grow" style="font-size:19px">${t}</h2><button class="ic tap" ${act('close')} aria-label="Close">${I.x}</button></div><div class="bd" data-k="b${U.sheet.id}">${b}</div>`); if (was) slide(sh, sh.offsetHeight - was); }
   const sc = $('#scrim'); sc.className = (U.deck || U.isle || U.tray || U.sheet ? 'on' : '') + (U.sheet ? ' high' : '') + (U.deck && !U.sheet ? ' clear' : ''); sc.style.zIndex = U.sheet ? 8 : U.deck ? 4 : 5;
   const act1 = U.call?.talking || (U.view === 'room' ? ofRoom().find((r) => r.status === 'running')?.engine : 0) || (T !== 'o' ? T : 0), COL = { claude: [1, .46, .14], chatgpt: [.08, .85, .74], grok: [.36, .36, 1] };
-  Light.set({ ...(U.deck ? { y: .98, a: .3, s: .5 } : { now: { y: .25, a: .5, s: .85 }, room: { y: .95, a: .35, s: .8 }, flows: { y: .05, a: .4, s: .65 }, library: { y: .04, a: .3, s: .5 }, engines: { y: .97, a: .4, s: .6 }, call: { y: .3, a: .75, s: 1.1 } }[U.view]), c: COL[act1] || [0, 0, 0], day: U.day ? 1 : 0, lv: U.call ? U.lvl : 0 }); Cast.env.day = U.day;
+  Light.set({ ...(U.deck ? { y: .98, a: .3, s: .5 } : { now: { y: .25, a: .5, s: .85 }, room: { y: .97, a: .3, s: .75 }, flows: { y: .05, a: .4, s: .65 }, library: { y: .04, a: .3, s: .5 }, engines: { y: .97, a: .4, s: .6 }, call: { y: .3, a: .75, s: 1.1 } }[U.view]), c: COL[act1] || [0, 0, 0], day: U.day ? 1 : 0, lv: U.call ? U.lvl : 0 }); Cast.env.day = U.day; Cast.scan();
   for (const c of os.querySelectorAll('canvas[data-toy]')) if (!c._toy) { c._toy = 1; Cast.toy(c, () => { if (c.id === 'hero') quip(); }); c.addEventListener('keydown', (x) => { if (x.key === 'Enter' || x.key === ' ') { x.preventDefault(); Cast.poke(c); } }); }
   const f2 = $('#feed'); if (f2 && U.view === 'room' && (stick || U.stick)) { const d = f2.scrollHeight - tall, near = tall && !U.stick && d > 0 && d < f2.clientHeight * .8 && f2.scrollHeight > f2.clientHeight; f2.scrollTop = f2.scrollHeight; if (near) slide(f2.firstElementChild, d); U.stick = false; }
 }
@@ -302,12 +302,12 @@ async function enter(p, f) { try { await post('/login', { passcode: p }); $('#ga
 async function open_() {
   const s = await attempt(() => get('/state')); if (!s) return setTimeout(open_, 3000); Object.assign(D, s, { ready: true }); if (!window.DEMO) post('/tz', { tz: Intl.DateTimeFormat().resolvedOptions().timeZone }).catch(() => {}); listen();
   const h = location.hash.slice(1); U.boot = true; U.who = 'o'; paint(); const hero = $('#hero'); if (hero) Cast.play(hero, 'greet');
-  if (h.startsWith('room-')) { U.boot = false; openRoom(h.slice(5)); } else if (['flows', 'library', 'engines'].includes(h)) { U.boot = false; go(h); } else setTimeout(() => { U.boot = false; draw(); }, Cast.env.calm ? 200 : 2500);
+  if (h.startsWith('room-')) { U.boot = false; openRoom(h.slice(5)); } else if (['flows', 'library', 'engines'].includes(h)) { U.boot = false; go(h); } else setTimeout(() => { U.boot = false; draw(); }, Cast.env.calm ? 200 : 1500);
 }
 const fit = () => { const v = window.visualViewport; if (!v) return; const kb = innerHeight - v.height > 120; document.documentElement.style.setProperty('--h', v.height + 'px'); os.style.setProperty('--sb', kb ? '8px' : ''); os.style.transform = v.offsetTop ? `translateY(${v.offsetTop}px)` : ''; const f = $('#feed'); if (f && U.view === 'room') f.scrollTop = f.scrollHeight; }; window.visualViewport?.addEventListener('resize', fit); window.visualViewport?.addEventListener('scroll', fit);
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (!D.ready) return; if (h.startsWith('room-') && h.slice(5) !== U.room) openRoom(h.slice(5)); else if (V[h] && h !== 'room' && h !== 'call' && h !== U.view) go(h); });
 (async () => {
-  Light.start($('#light')); if (!Cast.start(os)) os.classList.add('flat'); paint();
+  Light.start($('#light')); Cast.start(os); paint();
   if ('serviceWorker' in navigator && !window.DEMO) navigator.serviceWorker.register('/sw.js').catch(() => {});
   if (window.DEMO) return open_(); let h; try { h = await (await fetch('/api/hello')).json(); } catch { toast('I could not reach the OS. Trying again.'); return setTimeout(() => location.reload(), 4000); } h.need ? gate(h.need) : open_();
 })();

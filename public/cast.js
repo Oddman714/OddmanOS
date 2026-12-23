@@ -164,52 +164,98 @@ void main(){
     }
   }
 
-  /* ---------- drawing ---------- */
-  const rigs = new WeakMap(), rig = (c) => { let r = rigs.get(c); const b = IDS.includes(c.dataset.bot) ? c.dataset.bot : 'o'; if (!r) rigs.set(c, r = new Rig(b)); if (c._bot !== b) { if (c._bot && r.bot !== b) { if (c.dataset.liquid) r.morph(b); else { r.bot = b; r.to = null; r.m = 0; r.sp.ring.v = b === 'o' ? 1 : 0; r.play('arrive'); } } c._bot = b; } const m = c.dataset.mood || 'idle'; if (m !== r.mood) r.setMood(m); return r; };
-  let gl, prog, U, cv, root, raf, last = 0, frame = 0, SIZE = 1024, tall = 256, quality = 1, list = [], stale = 0;
-  const compile = () => {
-    const mk = (k, s) => { const h = gl.createShader(k); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); return h; };
-    prog = gl.createProgram(); gl.attachShader(prog, mk(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}')); gl.attachShader(prog, mk(gl.FRAGMENT_SHADER, FRAG)); gl.bindAttribLocation(prog, 0, 'a'); gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-    U = {}; for (let i = 0, n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS); i < n; i++) { const q = gl.getActiveUniform(prog, i).name; U[q.replace('[0]', '')] = gl.getUniformLocation(prog, q); }
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.useProgram(prog); gl.enable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0);
+  /* ---------- puppets: every small character ----------
+     Pre-rendered 3D poses, swapped like flipbook frames. All their movement is handed to the phone's compositor, so it stays smooth whatever else is going on. */
+  const CELL = 192, REST = { t: 12.3, spin: 2.2 };
+  const POSES = { n: {}, l1: { ex: -.5, yaw: -.13 }, l2: { ex: -1, yaw: -.28 }, r1: { ex: .5, yaw: .13 }, r2: { ex: 1, yaw: .28 }, u1: { ex: .7, ey: .95, yaw: .14, pitch: -.12, fx: .25 }, u2: { ex: -.7, ey: .95, yaw: -.14, pitch: -.12, fx: .4 }, d1: { ex: -.4, ey: -.6, lid: .72, fx: .5, pitch: .08, yaw: -.1 }, d2: { ex: .5, ey: -.6, lid: .72, fx: .42, pitch: .08, yaw: .12 }, half: { lid: .45 }, shut: { lid: .02 }, happy: { happy: 1, smile: .9 }, laugh: { happy: 1, smile: .9, mouth: .75 }, m1: { mouth: .3, smile: .35 }, m2: { mouth: .95, smile: .3 }, wide: { wide: 1, mouth: .16 }, sad: { ey: -.7, smile: -.6, lid: .8, pitch: .15 }, zz: { lid: .02, mouth: .12, pitch: .16 }, dizzy: { dizzy: 1, mouth: .25 } };
+  const PI_ = Object.fromEntries(Object.keys(POSES).map((k, i) => [k, i])), sheets = {}; let root, booted = false;
+  const sheet = (n) => sheets[n] ||= (() => { const im = new Image(), o = { im, ok: false }; o.wait = new Promise((r) => { im.onload = () => { o.ok = true; r(); for (const p of pups) p.show(p.pose, true); }; im.onerror = r; }); im.src = (window.ART || {})[n] || n + '.webp'; return o; })();
+  const spring = (t, w, z) => { const d = w * Math.sqrt(1 - z * z); return 1 - exp(-z * w * t) * (cos(d * t) + z * w / d * sin(d * t)); };
+  // Bounces are written out as plain keyframes. iPhones only run an animation on the smooth path if its easing never overshoots, so the overshoot lives in the frames.
+  const film = (n, ms, f) => ({ ms, frames: Array.from({ length: n + 1 }, (_, i) => ({ transform: f(i / n, i / n * ms / 1000) })) });
+  const FILMS = {
+    boing: film(26, 750, (k, s) => { const q = .3 * cos(s * 19) * exp(-s * 5); return `scale(${1 + q},${1 - q})`; }),
+    hop: film(28, 720, (k, s) => { const j = k < .2 ? 0 : bell((k - .2) / .5), q = k < .2 ? .16 * bell(k / .2) : k > .7 ? .14 * bell((k - .7) / .3) : -.08 * j; return `translateY(${-34 * j}%) scale(${1 + q},${1 - q})`; }),
+    spin: film(28, 820, (k) => { const e = sm(.08, .86, k); return `translateY(${-14 * bell(k)}%) rotate(${360 * e}deg) scale(${1 - .1 * bell(k)})`; }),
+    shake: film(24, 620, (k) => `translateX(${11 * sin(k * PI * 6) * (1 - k)}%) rotate(${7 * sin(k * PI * 6) * (1 - k)}deg)`),
+    giggle: film(28, 900, (k, s) => { const q = .06 * sin(s * 30) * (1 - k); return `rotate(${8 * sin(s * 15) * (1 - k)}deg) scale(${1 + q},${1 - q})`; }),
+    tilt: film(20, 1100, (k) => `rotate(${13 * bell(k)}deg) translateY(${-4 * bell(k)}%)`),
+    pop: film(26, 620, (k, s) => `scale(${max(.02, spring(s, 13, .5))})`),
+    nod: film(20, 640, (k) => `translateY(${7 * sin(k * PI * 4) * (1 - k)}%)`)
   };
-  // Watches real frame times. Only gives up sharpness if doing so actually buys speed (a phone in Low Power Mode is capped at 30 and gains nothing).
-  const seen = []; let trial = null, hold = 0;
-  function pace(raw, now) {
-    if (raw > .2) { seen.length = 0; return; } seen.push(raw); if (seen.length < 50) return;
-    const a = seen.splice(0).sort((x, y) => x - y), mid = a[25], cost = a.reduce((x, y) => x + y, 0) / 50, bad = mid > .021 || a[42] > mid * 1.6;
-    if (trial) { const won = cost < trial.cost * .9; if (!won) { quality = trial.q; hold = now + 30000; } trial = null; if (!won) return; }
-    if (now < hold) return; if (bad && quality > .56) { trial = { cost, q: quality }; quality = max(.55, quality - (quality > .9 ? .28 : .17)); } else if (!bad && quality < 1 && mid < .018 && ++calmN > 12) { calmN = 0; quality = min(1, quality + .15); hold = now + 8000; } else if (bad) calmN = 0;
-  }
-  let calmN = 0;
-  const shown = () => { const h = innerHeight; list = [...root.querySelectorAll('canvas[data-bot]')].filter((c) => { if (c.checkVisibility && !c.checkVisibility({ visibilityProperty: true })) return false; const b = c.getBoundingClientRect(); c._px = c.offsetWidth; return c._px > 4 && b.bottom > -20 && b.top < h + 20; }).sort((a, b) => b._px - a._px); };
-  function tick(now) {
-    raf = requestAnimationFrame(tick); const raw = (now - last) / 1000, dt = min(.05, raw || .016); last = now; frame++; env.now = now / 1000; pace(raw, now);
-    if (env.dirty || now - stale > (now < env.busy ? 100 : 400)) { stale = now; env.dirty = false; shown(); }
-    if (!list.length || !gl || gl.isContextLost()) return;
-    const dpr = min(3, devicePixelRatio || 1), jobs = [], want = (c) => max(48, Math.round(min(c._px > 130 ? 640 : 250, c._px * dpr * (c._px > 130 ? .94 * quality : quality)))); let x = 0, y = 0, row = 0, load = 0, idx = 0;
-    for (const c of list) if (c._px <= 130) load += want(c) ** 2;
-    const every = max(now < env.busy ? 2 : 1, Math.ceil(load / (560000 * quality))); // big crowds take turns; a handful all move every frame
-    for (const c of list) {
-      if (!c.isConnected) continue; const r = rig(c), hero = c._px > 130; r.acc = (r.acc || 0) + dt; if (env.calm ? frame % 12 : !hero && c.dataset.on && (frame + idx++) % every) continue;
-      r.step(env.calm ? 1e-3 + min(.05, r.acc) * .25 : min(.066, r.acc)); r.acc = 0;
-      const n = want(c); if (x + n > SIZE) { x = 0; y += row; row = 0; } if (y + n > 1024) break; jobs.push([c, r, x, y, n]); x += n; row = max(row, n);
+  FILMS.swap = film(28, 640, (k) => { const s = k * .64, a = k < .22 ? 1 - .8 * sm(0, .22, k) : .2 + .8 * spring(s - .1408, 17, .48); return `rotate(${k < .22 ? 90 * sm(0, .22, k) : -90 * (1 - spring(s - .1408, 15, .6))}deg) scale(${max(.05, a)})`; });
+  const AS = { cheer: 'hop', flip: 'spin', twirl: 'spin', startle: 'hop', dizzy: 'shake', jolt: 'shake', arrive: 'pop', flare: 'boing', ripple: 'boing', split: 'boing', ringHat: 'nod', ringSpin: 'tilt', sad: 'nod' };
+  const roll = (el, f, x) => { if (env.calm || !el.animate) return null; const F = FILMS[f]; return el.animate(F.frames, { duration: F.ms, easing: 'linear', ...x }); };
+  const pups = new Set(), pupOf = new WeakMap();
+  class Pup {
+    constructor(c) { this.c = c; this.bot = c.dataset.bot; this.mood = ''; this.pose = 'n'; this.q = []; this.left = 0; this.g = c.getContext('2d'); c.style.animationDelay = -(random() * 4).toFixed(2) + 's'; }
+    show(p, force) { if (p === this.pose && !force && this.drawn) return; this.pose = p; const s = sheet(env.day ? 'cast-day' : 'cast-night'), n = 192; if (!s.ok) return; if (this.c.width !== n) this.c.width = this.c.height = n; else this.g.clearRect(0, 0, n, n); this.g.drawImage(s.im, PI_[p] * CELL, IDS.indexOf(this.bot) * CELL, CELL, CELL, 0, 0, n, n); this.drawn = true; }
+    say(...q) { this.q = q; this.left = 0; this.next(); }
+    next() { if (!this.q.length) this.think(); const [p, ms] = this.q.shift(); this.left = ms; this.show(p); }
+    think() {
+      const r = random, q = this.q, M = this.mood, hold = (a, b) => a + r() * (b - a), blink = (b) => q.push(['half', 34], ['shut', 75], ['half', 34], [b, 60]);
+      if (M === 'think') { q.push(['u1', hold(500, 1100)], ['half', 50], ['u2', hold(500, 1100)]); if (r() < .4) q.push(['shut', 80]); }
+      else if (M === 'work') q.push(['d1', hold(260, 480)], ['d2', hold(260, 480)]);
+      else if (M === 'speak') q.push(['m1', hold(70, 120)], [r() < .7 ? 'm2' : 'n', hold(80, 140)], ['m1', 70], [r() < .3 ? 'n' : 'm2', hold(80, 150)]);
+      else if (M === 'listen') { q.push(['wide', hold(1100, 2400)]); blink('n'); }
+      else if (M === 'wait') { q.push(['wide', hold(900, 1700)], ['half', 40], ['shut', 80], ['half', 40]); }
+      else if (M === 'done') { q.push(['happy', hold(1200, 2200)], ['n', hold(900, 1800)]); blink('n'); }
+      else if (M === 'sad') { q.push(['sad', hold(1500, 2600)], ['shut', 110]); }
+      else if (M === 'sleep') q.push(['zz', 4000]);
+      else { q.push(['n', hold(900, 3000)]); const k = r(); if (k < .5) blink('n'); else if (k < .88) { const s = r() < .5 ? 'l' : 'r'; q.push([s + '1', 40], [s + '2', hold(600, 1500)], [s + '1', 40], ['n', 300]); } else if (this.near()) { const f = pickOne(['tilt', 'hop', 'boing', 'nod']); q.push([f === 'hop' ? 'happy' : f === 'tilt' ? 'r1' : 'n', 0]); roll(this.c, f); this.q[this.q.length - 1][1] = 700; } }
     }
-    if (!jobs.length) return; const need = Math.ceil((y + row) / 128) * 128; if (need > tall) { cv.height = tall = need; } // the sheet they are drawn on is only as tall as today's cast
-    for (const [, r, a, b, n] of jobs) { gl.viewport(a, b, n, n); gl.scissor(a, b, n, n); gl.clear(gl.COLOR_BUFFER_BIT); r.uniforms(gl, U, [a, b, n, n], n < 200); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-    const shot = cv.transferToImageBitmap ? cv.transferToImageBitmap() : cv; // one hand-off for the whole cast instead of one per character
-    for (const [c, , a, b, n] of jobs) { if (c.width !== n) c.width = c.height = n; const k = c._ctx ||= c.getContext('2d'); k.globalCompositeOperation = 'copy'; k.drawImage(shot, a, tall - b - n, n, n, 0, 0, n, n); if (!c.dataset.on) c.dataset.on = 1; }
-    shot.close?.();
+    near() { return !!this.c.closest('.team,#bar,#who'); }
+    on() { const h = this.host ||= this.c.closest('.v,.tray,#deck,#sheet,#isleP') || root; return h === root || h.classList.contains('on'); }
+    act(name) { const f = FILMS[name] ? name : AS[name] || 'boing', face = { giggle: 'laugh', cheer: 'laugh', startle: 'wide', dizzy: 'dizzy', shake: 'half', sad: 'sad' }[name] || 'happy'; roll(this.c, f); this.say([face, name === 'dizzy' ? 1500 : 750], ['half', 40], ['n', 400]); }
+    sync() { const d = this.c.dataset, b = IDS.includes(d.bot) ? d.bot : 'o', m = d.mood || 'idle'; if (b !== this.bot && this.drawn && d.liquid && this.on()) { this.bot = b; roll(this.c, 'swap'); setTimeout(() => { this.show('n', true); this.say(['happy', 700], ['n', 300]); }, 140); } else if (b !== this.bot || !this.drawn) { this.bot = b; this.show(this.pose, true); } if (m !== this.mood) { const first = !this.mood; this.mood = m; this.q = []; this.next(); if (!first && this.on()) { if (m === 'done') this.act('cheer'); else if (m === 'wait') roll(this.c, 'hop'); } } }
+  }
+  let lastPup = 0; const flip = () => { const n = performance.now(), dt = min(200, n - lastPup); lastPup = n; if (document.hidden) return; for (const p of pups) { if (!p.c.isConnected) { pups.delete(p); continue; } if (!p.on()) continue; p.left -= dt; if (p.left <= 0) p.next(); } };
+
+  /* ---------- the star: one live 3D character, drawn straight onto the screen ---------- */
+  const rigs = new WeakMap(), rig = (c) => { let r = rigs.get(c); if (!r) { const b = IDS.includes(c.dataset.bot) ? c.dataset.bot : 'o'; rigs.set(c, r = new Rig(b)); r.t = REST.t; r.spin = REST.spin; r.next = 4; r.gt = .8; c._bot = b; } return r; };
+  const follow = (c, r) => { const b = c.dataset.bot, m = c.dataset.mood || 'idle'; if (c._bot !== b) { if (r.bot !== b) { if (full && c.dataset.liquid) { r.to = r.to && r.to !== b ? null : r.to; r.morph(b); } else { r.bot = b; r.to = null; r.m = 0; r.sp.ring.v = b === 'o' ? 1 : 0; r.play('arrive'); } } c._bot = b; } if (m !== r.mood) r.setMood(m); };
+  let gl, cv, star = null, starHost = null, lean = null, full = null, job = null, last = 0, live = false, N = 0, lost = false, poor = 0;
+  const make = (src) => { const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, src]]) { const h = gl.createShader(k); gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h); } gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p); return { p, at: performance.now(), ext: gl.getExtension('KHR_parallel_shader_compile') }; };
+  const done = (j) => { if (j.ext ? !gl.getProgramParameter(j.p, j.ext.COMPLETION_STATUS_KHR) : performance.now() - j.at < 40) return null; if (!gl.getProgramParameter(j.p, gl.LINK_STATUS)) { console.warn('character shader', gl.getProgramInfoLog(j.p)); return false; } const U = {}; for (let i = 0, n = gl.getProgramParameter(j.p, gl.ACTIVE_UNIFORMS); i < n; i++) { const q = gl.getActiveUniform(j.p, i).name; U[q.replace('[0]', '')] = gl.getUniformLocation(j.p, q); } return { p: j.p, U }; };
+  // O alone needs a fraction of the full shader, so he is ready almost at once. The rest is prepared quietly after he has landed.
+  const LEAN = FRAG.replace(/ if\(id<1\.5\)\{float up[\s\S]*?return d;\}\nvec3 loc/, 'return 9.;}\nvec3 loc').replace(/float d=m<=0\.\?[\s\S]*?w=4\.\*m\*\(1\.-m\);\n[\s\S]*? return d;\}/, 'return shp(0.,p);}');
+  const build = () => { lean = full = null; live = false; gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.clearColor(0, 0, 0, 0); job = { kind: 'lean', ...make(LEAN) }; };
+  const solo = (on) => { if (live === on || !star) return; live = on; cv.style.opacity = on ? 1 : 0; star.style.opacity = on ? 0 : 1; };
+  let flying = null, rested = 0;
+  function tick(now) {
+    requestAnimationFrame(tick); const raw = (now - last) / 1000, dt = min(.05, raw || .016); last = now; env.now = now / 1000; if (!gl || lost) return;
+    if (job && !(job.kind === 'full' && flying)) { const r = done(job); if (r !== null) { if (r) { if (job.kind === 'lean') lean = r; else full = r; gl.useProgram(r.p); gl.viewport(0, 0, 1, 1); rig0().uniforms(gl, r.U, [0, 0, 1, 1], false); gl.drawArrays(gl.TRIANGLES, 0, 3); } job = null; } return; }
+    if (!full && !job && booted && !flying && now - rested > 1500) { job = { kind: 'full', ...make(FRAG) }; return; }
+    if (!star || flying || document.hidden || !(starHost ||= star.closest('.v,#gate')).matches('.on,#gate')) return; const r = rig(star); follow(star, r); const P = full || (r.bot === 'o' && !r.to ? lean : null); if (!P) return solo(false);
+    if (raw > .05 && raw < .2) { if (++poor > 90 && N > 380) { poor = 0; N = 380; cv.width = cv.height = N; } } else if (poor > 0) poor -= .25;
+    r.step(env.calm ? dt * .25 : dt); if (P.p !== cv._p) { gl.useProgram(P.p); cv._p = P.p; } gl.viewport(0, 0, N, N); gl.clear(gl.COLOR_BUFFER_BIT); r.uniforms(gl, P.U, [0, 0, N, N], false); gl.drawArrays(gl.TRIANGLES, 0, 3); solo(true);
+  }
+  let r0; const rig0 = () => r0 ||= new Rig('o');
+  const size = () => { if (!star || !cv) return; star._px = star.offsetWidth || 260; const n = Math.round(min(poor > 90 ? 380 : 660, star._px * min(2.5, devicePixelRatio || 1))); if (n !== N) { N = n; cv.width = cv.height = n; } };
+  // Called after every screen update: hands new puppets their face before the frame is shown, and moves the live character to whichever big spot is open.
+  function scan() {
+    let best = null; for (const c of root.querySelectorAll('canvas[data-bot]')) { if (c.dataset.toy) { const h = c.closest('.v'); if (!h || h.classList.contains('on')) best = c; still(c); } else { let p = pupOf.get(c); if (!p) { pupOf.set(c, p = new Pup(c)); pups.add(p); } p.sync(); } }
+    if (best && best !== star) { if (star) star.style.opacity = 1; star = best; starHost = null; live = false; if (cv) { cv.style.opacity = 0; star.after(cv); size(); } }
+  }
+  const still = (c) => { const b = c.dataset.bot, k = b + env.day; if (c._still === k) return; const s = sheet(b === 'o' ? (env.day ? 'o-day' : 'o-night') : env.day ? 'cast-day' : 'cast-night'); if (!s.ok) { s.wait.then(() => s.ok && still(c)); return; } c._still = k; const n = b === 'o' ? 640 : CELL; c.width = c.height = n; const g = c.getContext('2d'); b === 'o' ? g.drawImage(s.im, 0, 0) : g.drawImage(s.im, 0, IDS.indexOf(b) * CELL, CELL, CELL, 0, 0, CELL, CELL); };
+  // The entrance. A still of O rides a real spring path that the compositor plays by itself; the live character takes over the moment he lands, in the same pose.
+  const FLY = film(64, 1500, (k, s) => { const a = 1 - spring(s, 6.4, .66), b = 1 - spring(s, 5, .74), c = spring(s, 6, .58), d = 1 - spring(s, 5.2, .82); return `translate(${(-62 * a).toFixed(2)}vw,${(-46 * b).toFixed(2)}vh) rotate(${(-250 * d).toFixed(1)}deg) scale(${(.14 + .86 * c).toFixed(3)})`; });
+  FLY.frames[64] = { transform: 'none' };
+  async function greet(c) {
+    const box = c.parentElement, s = sheet(env.day ? 'o-day' : 'o-night'); flying = true; box.style.visibility = 'hidden'; await Promise.race([s.wait.then(() => s.im.decode?.()).catch(() => {}), new Promise((r) => setTimeout(r, 2500))]); still(c); solo(false); if (cv) cv.style.opacity = 0; c.style.opacity = 1;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); box.style.visibility = ''; booted = true; const end = () => { flying = null; rested = performance.now(); if (rigs.has(c)) rigs.delete(c); rig(c).clips = []; setTimeout(() => { if (star === c) rig(c).play('ringHat'); }, 160); };
+    if (env.calm || !box.animate) return end(); const a = box.animate(FLY.frames, { duration: FLY.ms, easing: 'linear' }); a.onfinish = a.oncancel = end;
   }
   function start(el) {
-    root = el;  const mq = matchMedia('(prefers-reduced-motion: reduce)'); env.calm = mq.matches; mq.addEventListener?.('change', () => { env.calm = mq.matches; });
-    const opt = { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' };
-    try { cv = new OffscreenCanvas(SIZE, tall); gl = cv.getContext('webgl', opt); } catch { gl = null; } if (!gl) { cv = document.createElement('canvas'); cv.width = SIZE; cv.height = tall; gl = cv.getContext('webgl', opt); } if (!gl) return false;
-    cv.addEventListener('webglcontextlost', (e) => e.preventDefault()); cv.addEventListener('webglcontextrestored', compile); compile(); raf = requestAnimationFrame(tick);
-    addEventListener('pointermove', look, { passive: true }); addEventListener('pointerdown', look, { passive: true }); return true;
+    root = el; const mq = matchMedia('(prefers-reduced-motion: reduce)'); env.calm = mq.matches; mq.addEventListener?.('change', () => { env.calm = mq.matches; }); sheet('cast-night'); sheet('o-night'); setInterval(flip, 33);
+    cv = document.createElement('canvas'); cv.className = 'star'; cv.dataset.own = 1; cv.setAttribute('aria-hidden', 'true'); gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+    if (gl) { cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; solo(false); }); cv.addEventListener('webglcontextrestored', () => { lost = false; cv._p = null; build(); }); build(); } else cv = null;
+    requestAnimationFrame(tick); setTimeout(() => { booted = true; }, 6000); addEventListener('resize', size); addEventListener('pointermove', look, { passive: true }); addEventListener('pointerdown', (e) => { look(e); for (const p of pups) if (p.mood === 'idle' && p.near() && p.on()) { const s = e.clientX < innerWidth / 2 ? 'l' : 'r'; p.say([s + '1', 60], ['n', 500]); } }, { passive: true }); return true;
   }
   const look = (e) => { env.touch = performance.now() / 1000; env.gaze = [max(-1, min(1, (e.clientX / innerWidth - .5) * 2.4)), max(-1, min(1, -(e.clientY / innerHeight - .32) * 2))]; };
-  // Drag any character marked data-toy: it stretches after your finger and springs back.
-  function toy(c, onTap) { let s = null; c.style.touchAction = 'none'; c.addEventListener('pointerdown', (e) => { s = [e.clientX, e.clientY, 0]; c.setPointerCapture?.(e.pointerId); }); c.addEventListener('pointermove', (e) => { if (!s) return; const dx = e.clientX - s[0], dy = e.clientY - s[1]; s[2] = max(s[2], Math.hypot(dx, dy)); if (s[2] > 8) { const k = 2.2 / c._px, soft = (v) => Math.tanh(v * k * 1.1) * .55; rig(c).drag = [soft(dx), soft(-dy)]; } }); const up = (e) => { if (!s) return; const r = rig(c), d = r.drag; r.drag = null; if (s[2] <= 8 && e.type === 'pointerup') onTap ? onTap(r.poke()) : r.poke(); else if (d && Math.hypot(...d) > .34) r.play(pickOne(['giggle', 'boing'])); s = null; }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); }
-  window.Cast = { start, toy, rig, env, IDS, clips: Object.keys(CLIPS), play: (c, n) => rig(c).play(n), poke: (c) => rig(c).poke(), morph: (c, id, f) => { const r = rig(c); c.dataset.bot = id; c._bot = id; r.morph(id, f); }, _q: () => quality, _test: { Rig, FRAG, env, CLIPS } };
+  const play = (c, n) => { if (n === 'greet') return greet(c); const p = pupOf.get(c); if (p) return p.act(n); if (live && c === star) rig(c).play(n); else roll(c, FILMS[n] ? n : AS[n] || 'boing'); };
+  const poke = (c) => { const p = pupOf.get(c); if (!p) return live && c === star ? rig(c).poke() : play(c, 'boing'); const n = performance.now(); p.hits = (p.hits || []).filter((x) => n - x < 2600); p.hits.push(n); if (p.hits.length > 5) { p.hits = []; return p.act('dizzy'); } p.act(pickOne(['boing', 'giggle', 'hop', 'spin'])); };
+  // Drag the big one: it stretches after your finger and springs back.
+  function toy(c, onTap) { let s = null; c.style.touchAction = 'none'; c.addEventListener('pointerdown', (e) => { s = [e.clientX, e.clientY, 0]; c.setPointerCapture?.(e.pointerId); }); c.addEventListener('pointermove', (e) => { if (!s || !live) return; const dx = e.clientX - s[0], dy = e.clientY - s[1]; s[2] = max(s[2], Math.hypot(dx, dy)); if (s[2] > 8) { const k = 2.2 / (c._px || 260), soft = (v) => Math.tanh(v * k * 1.1) * .55; rig(c).drag = [soft(dx), soft(-dy)]; } }); const up = (e) => { if (!s) return; const r = rig(c), d = r.drag; r.drag = null; if (s[2] <= 8 && e.type === 'pointerup') { poke(c); onTap?.(); } else if (d && Math.hypot(...d) > .34) r.play(pickOne(['giggle', 'boing'])); s = null; }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); }
+  window.Cast = { start, toy, rig, env, IDS, scan, play, poke, clips: Object.keys(CLIPS), _live: () => live, _full: () => !!full, _test: { Rig, FRAG, LEAN, env, CLIPS, POSES, CELL, REST, IDS } };
 })();
