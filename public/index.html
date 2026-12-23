@@ -26,7 +26,7 @@
 <button id="scrim" data-do="closeAll" aria-label="Close"></button>
 <button id="back" class="glass top tap" style="left:14px" data-do="back" aria-label="Back"><svg width="11" height="18" viewBox="0 0 12 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2L3 9l7 7"/></svg></button>
 <button id="grid" class="glass top tap" style="right:14px" data-do="deck" aria-label="Open spaces"><span class="dots"></span></button>
-<div id="isle" class="glass solid blur"></div>
+<div id="isle" class="glass solid"></div>
 <div id="deck" class="scroll"></div>
 <div id="who" class="tray" role="dialog" aria-label="Who takes it"></div>
 <div id="tools" class="tray" role="dialog" aria-label="Tools"><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:8px">
@@ -36,8 +36,8 @@
 <button class="tool tap" data-do="tool" data-a="chatgpt|Research "><canvas data-bot="chatgpt" aria-hidden="true"></canvas>Research</button>
 <button class="tool tap" data-do="all"><canvas data-bot="o" aria-hidden="true"></canvas>Ask everyone</button>
 <button class="tool tap" data-do="tool" data-a="o|flow"><canvas data-bot="o" data-mood="work" aria-hidden="true"></canvas>Automate</button></div><div id="skillRow"></div></div>
-<form id="bar" class="glass solid blur" autocomplete="off"><div id="barFiles" style="display:flex;gap:6px;overflow:auto;padding:0 4px"></div><div class="in">
-<button type="button" class="ic tap" data-do="tray" data-a="tools" aria-label="Tools"><svg id="plusI" style="transition:transform .4s cubic-bezier(.3,1.5,.5,1)" width="20" height="20" viewBox="0 0 18 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 2.500v13M2.500 9h13"/></svg></button>
+<form id="bar" class="glass solid" autocomplete="off"><div id="barFiles" style="display:flex;gap:6px;overflow:auto;padding:0 4px"></div><div class="in">
+<button type="button" class="ic tap" data-do="tray" data-a="tools" aria-label="Tools"><svg id="plusI" style="transition:transform .55s var(--pop)" width="20" height="20" viewBox="0 0 18 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 2.500v13M2.500 9h13"/></svg></button>
 <button type="button" id="barWho" class="ic tap" data-do="tray" data-a="who" aria-label="Choose who takes it"><canvas data-bot="o" data-liquid="1" aria-hidden="true" style="--s:48px"></canvas></button>
 <textarea id="ask" rows="1" placeholder="Ask anything" aria-label="Message" enterkeyhint="send"></textarea>
 <button type="button" id="mic" class="ic tap" data-do="dict" aria-label="Dictate"><svg width="17" height="19" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="1.500" width="6" height="10.500" rx="3"/><path d="M2.500 9.500a6.500 6.500 0 0 0 13 0M9 16v2.500"/></svg></button>
