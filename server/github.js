@@ -18,6 +18,15 @@ const okRepo = (r) => { if (!/^[\w.-]+\/[\w.-]+$/.test(r || '')) throw new Error
 const blobSha = (b) => crypto.createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex');
 const okBranch = (b) => encodeURIComponent(b).replace(/%2F/g, '/');
 
+// Recent commits plus the newest deploy that Railway (or any host) reported back to GitHub.
+export async function project(repo, branch) {
+  okRepo(repo); const notes = [], soft = (p, what) => gh(p).catch((e) => { notes.push(`Could not read ${what}. ${/find that|not accessible|permission/i.test(e.message) ? 'Give the GitHub token read access to it.' : e.message}`); return null; });
+  const [info, commits, deps] = await Promise.all([soft(`/repos/${repo}`, 'the repo'), soft(`/repos/${repo}/commits?sha=${encodeURIComponent(branch || 'HEAD')}&per_page=5`, 'commits'), soft(`/repos/${repo}/deployments?per_page=1`, 'deployments')]);
+  let deploy = null; if (deps?.[0]) { const s = (await soft(`/repos/${repo}/deployments/${deps[0].id}/statuses?per_page=1`, 'the deploy status'))?.[0], st = s?.state || 'queued'; deploy = { state: /^(success|inactive)$/.test(st) ? 'live' : /^(failure|error)$/.test(st) ? 'failed' : 'building', ts: Date.parse(s?.created_at || deps[0].created_at) || 0, sha: deps[0].sha || '', where: deps[0].environment || '', url: https(s?.environment_url), log: https(s?.log_url || s?.target_url) }; }
+  return { commits: (commits || []).map((c) => ({ sha: c.sha, text: String(c.commit?.message || '').split('\n')[0].slice(0, 120), who: c.commit?.author?.name || '', ts: Date.parse(c.commit?.author?.date) || 0, url: https(c.html_url) })), deploy, site: deploy?.url || https(info?.homepage), notes };
+}
+const https = (u) => /^https:\/\//.test(u || '') ? u : '';
+
 async function remote(repo, branch) {
   const ref = await gh(`/repos/${repo}/git/ref/heads/${okBranch(branch)}`), commit = await gh(`/repos/${repo}/git/commits/${ref.object.sha}`), t = await gh(`/repos/${repo}/git/trees/${commit.tree.sha}?recursive=1`);
   if (t.truncated) throw new Error('That repo has too many files to sync safely.');

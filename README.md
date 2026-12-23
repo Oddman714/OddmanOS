@@ -6,7 +6,7 @@ One private OS for Claude, ChatGPT and Grok, running on your own subscriptions.
 
 1. Railway: New Project, Deploy from GitHub repo, pick this repo.
 2. In the service, right-click or press and hold, Attach volume, mount path `/data`.
-3. Variables: add `PASSCODE` (8+ characters). Optional: `GITHUB_TOKEN`, a fine-grained token with Contents read and write on the repos you want them to touch.
+3. Variables: add `PASSCODE` (8+ characters). Optional: `GITHUB_TOKEN`, a fine-grained token with Contents read and write on the repos you want them to touch. Also give it read access to Deployments, so rooms can show whether the last deploy worked.
 4. Settings, Networking, Generate domain. Open it in Safari, then Share, Add to Home Screen.
 5. Open Engines and connect each AI. Claude gives you a code to paste back. ChatGPT and Grok give you a code to type on their page. If ChatGPT refuses, turn on device code sign-in in its security settings.
 
@@ -31,6 +31,14 @@ Give the service at least 2 GB of memory. More helps when several bots work at o
 - Bots can browse the web and run code inside their room. They hold no GitHub, payment or posting credentials.
 - Settings: `OWNER_NAME`, `MAX_PARALLEL` (default 3).
 - `npm test` runs the checks.
+
+## Live status and the system check
+
+Link a repo to a room, or give the room its app address, and a status bar appears under the tabs. The server checks the last deploy and whether the app answers every five minutes. It only messages you when something breaks or recovers, and the message has a **Fix it** button that hands the details to Claude. Only public addresses are ever contacted.
+
+**Engines, System check** tests storage, undo, the walls between the bots, shared tools, GitHub, alerts and each sign-in. The button at the bottom asks each connected bot for a real reply, which uses a little of each plan.
+
+Every reply also keeps the steps behind it. Tap the "12 steps, 58s" line above a message to see them.
 
 ## Skills and the weekly review
 

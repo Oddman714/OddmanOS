@@ -24,7 +24,7 @@ vec4 pool(vec2 uv){
  vec3 p1=vec3(.2,.26,1.),p2=vec3(.93,.28,.86),p3=vec3(.08,.86,.7),p4=vec3(1.,.5,.2);float h=x*2.2+.5*sin(t*.21)+t*.05;
  vec3 pal=mix(mix(p1,p2,.5+.5*sin(h*1.9)),mix(p3,p4,.5+.5*sin(h*1.3+2.)),.5+.5*sin(h*1.1+4.)),q=mix(pal,mono,.62*smoothstep(0.,.6,mono.r+mono.g+mono.b));
  float d1=py-w1,d2=py-w2,g1=exp(-abs(d1)/(d1>0.?.085+.04*sin(x*5.+t*.4):.04)),g2=exp(-abs(d2)/(.12+.04*sin(x*4.-t*.3))),li=exp(-d1*d1*50000.);
- vec4 b=pool(uv);vec3 o=vec3(.036,.036,.05)+(q*g1*.6+mix(q.brg,q,.45)*g2*.2)*s+b.rgb*b.rgb*b.a*.46*s+mix(q,vec3(1.),.65)*li*s*.8;o+=(n1(gl_FragCoord.xy)-.5)/160.;gl_FragColor=vec4(o,1.);}`;
+ vec4 b=pool(uv);float bl=dot(b.rgb,vec3(.3,.5,.2));vec3 deep=max(mix(vec3(bl),b.rgb,2.5),0.);deep=deep*deep*.62;vec3 o=vec3(.040,.041,.058)+deep*b.a*.50*s+(q*g1*.30+mix(q.brg,q,.45)*g2*.10)*s+mix(q,vec3(1.),.65)*li*s*.5;o+=(n1(gl_FragCoord.xy)-.5)/160.;gl_FragColor=vec4(o,1.);}`;
   const now = { y: .25, a: .5, s: 0, lv: 0, size: 1, c: [0, 0, 0], at: null, cols: SETS.o.map((x) => [...x]), rate: 1, day: 1 }, to = { ...now, s: 1, who: 'o', day: 1 };
   let cv, gl, P = {}, last = 0, seen = 0, slow = 16, t = Math.random() * 500, n = 0, W = 1, H = 1, tap = [0, 0, 1]; const names = ['res', 'at', 't', 'lv', 'size', 's', 'y', 'a_', 'c', 'tap', 'mono'];
   function program(src) {

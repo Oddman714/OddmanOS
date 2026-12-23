@@ -111,7 +111,7 @@ const label = (name, inp = {}) => {
   const n = String(name || ''), o = n.match(/oddman[_.]*(\w+)$/)?.[1];
   const m = o || n;
   if (/memory_save/.test(m)) return 'Saving that to memory'; if (/memory_search|library_|room_history/.test(m)) return 'Checking what we already know'; if (/pass_to/.test(m)) return 'Handing it over'; if (/ask_owner|github_push/.test(m)) return 'Getting your yes';
-  if (/image_(gen|edit)|imagine/i.test(m)) return 'Making an image'; if (/video/i.test(m)) return 'Making a video'; if (/web|search_query|browse/i.test(m)) return 'Searching the web';
+  if (/image_(gen|edit)|imagine/i.test(m)) return 'Making an image'; if (/video/i.test(m)) return 'Making a video'; if (/web|search_query|browse/i.test(m)) return inp.query ? `Searching for ${String(inp.query).replace(/\s+/g, ' ').slice(0, 44)}` : 'Searching the web';
   if (/edit|write|patch|replace/i.test(m)) return base(inp.file_path || inp.path) ? `Editing ${base(inp.file_path || inp.path)}` : 'Editing files'; if (/read|glob|grep|list/i.test(m)) return 'Reading files'; if (/bash|terminal|shell|command/i.test(m)) return 'Running a command';
   return 'Working';
 };

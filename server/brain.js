@@ -74,7 +74,7 @@ export function queue({ room: roomId, engine, model = '', task, title = '', dept
   run("INSERT INTO runs(id,room,engine,model,task,title,status,depth,auto,voice,flowrun,step,files,created,review) VALUES(?,?,?,?,?,?,'queued',?,?,?,?,?,?,?,?)", id, roomId, engine, model, task, title || task.slice(0, 80), depth, +auto, +voice, flowrun, step, JSON.stringify(files), Date.now(), +!!review);
   emit('runs', running()); setImmediate(pump); return id;
 }
-export const running = () => all("SELECT r.id, r.room, r.engine, r.title, r.status, r.started, m.title AS place FROM runs r JOIN rooms m ON m.id=r.room WHERE r.status IN ('queued','running') ORDER BY r.created").map((r) => ({ ...r, text: live.get(r.id)?.text || '', tool: live.get(r.id)?.tool || '' }));
+export const running = () => all("SELECT r.id, r.room, r.engine, r.title, r.status, r.started, m.title AS place FROM runs r JOIN rooms m ON m.id=r.room WHERE r.status IN ('queued','running') ORDER BY r.created").map((r) => ({ ...r, text: live.get(r.id)?.text || '', tool: live.get(r.id)?.tool || '', steps: live.get(r.id)?.steps?.slice(-4).map((s) => s[0]) || [], count: live.get(r.id)?.steps?.length || 0, secs: r.started ? Math.round((Date.now() - r.started) / 1000) : 0 }));
 let stopping = false;
 export function pump() {
   if (stopping) return;
@@ -93,15 +93,15 @@ function brief(r, seen, fresh) {
 }
 async function start(r) {
   run("UPDATE runs SET status='running', started=?, tries=tries+1 WHERE id=?", Date.now(), r.id);
-  const t0 = Date.now(), cwd = ws.ensure(r.room), token = uid(24); live.set(r.id, { text: '', tool: '', stop: null }); tokens.set(token, { run: r.id, room: r.room, engine: r.engine, depth: r.depth, review: !!r.review }); later.set(r.id, []);
+  const t0 = Date.now(), cwd = ws.ensure(r.room), token = uid(24); live.set(r.id, { text: '', tool: '', stop: null, steps: [] }); tokens.set(token, { run: r.id, room: r.room, engine: r.engine, depth: r.depth, review: !!r.review }); later.set(r.id, []);
   emit('runs', running());
   const before = await ws.snapshot(r.room, `Before ${NAMES[r.engine]}`); run('UPDATE runs SET snap=? WHERE id=?', before, r.id);
   let ses = one('SELECT * FROM sessions WHERE room=? AND engine=?', r.room, r.engine), out;
   const top = one('SELECT max(id) AS m FROM messages WHERE room=?', r.room).m || 0, images = JSON.parse(r.files).filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f)).map((f) => path.join(cwd, f));
   for (let k = 0; k < 2; k++) {
     if (live.get(r.id)?.cancel) { out = { stopped: true }; break; }
-    let last = 0; const L = live.get(r.id), beat = (f) => { const n = Date.now(); if (f || n - last > 90) { last = n; emit('live', { id: r.id, room: r.room, engine: r.engine, text: L.text.slice(-6000), tool: L.tool }); } };
-    const h = eng.turn(r.engine, { id: r.id, prompt: brief(r, ses?.seen || 0, !ses), model: r.model, sid: ses?.sid, cwd, images, token }, { text: (t) => { L.text = t; L.tool = ''; beat(); }, tool: (t) => { L.tool = t; beat(true); }, limit: (i) => { if (i) { eng.status[r.engine].limit = { status: i.status, resets: i.resetsAt || 0, type: i.rateLimitType || '', used: i.utilization ?? null }; emit('refresh', 'engines'); } } });
+    let last = 0; const L = live.get(r.id), beat = (f) => { const n = Date.now(); if (f || n - last > 90) { last = n; emit('live', { id: r.id, room: r.room, engine: r.engine, text: L.text.slice(-6000), tool: L.tool, steps: L.steps.slice(-4).map((s) => s[0]), count: L.steps.length }); } };
+    const h = eng.turn(r.engine, { id: r.id, prompt: brief(r, ses?.seen || 0, !ses), model: r.model, sid: ses?.sid, cwd, images, token }, { text: (t) => { L.text = t; L.tool = ''; beat(); }, tool: (t) => { L.tool = t; const p = L.steps[L.steps.length - 1]; if (p?.[0] === t) p[2]++; else if (L.steps.length < 200) L.steps.push([t, Date.now(), 1]); beat(true); }, limit: (i) => { if (i) { eng.status[r.engine].limit = { status: i.status, resets: i.resetsAt || 0, type: i.rateLimitType || '', used: i.utilization ?? null }; emit('refresh', 'engines'); } } });
     L.stop = h.stop; if (L.cancel) h.stop(); out = await h.done;
     if (out.lost && ses) { run('DELETE FROM sessions WHERE room=? AND engine=?', r.room, r.engine); ses = null; L.text = ''; continue; }
     break;
@@ -115,10 +115,10 @@ async function start(r) {
 const MEDIA = /\.(png|jpe?g|webp|gif|svg|mp4|webm|mp3|wav|html?|pdf|md|csv|zip|xlsx|docx|pptx)$/i;
 function finish(r, out = {}, { before = '', after = '', diff = [] } = {}) {
   if (stopping) return; // a restart picks this run back up
-  const passes = later.get(r.id) || []; live.delete(r.id); later.delete(r.id);
+  const passes = later.get(r.id) || [], end = Date.now(), trail = live.get(r.id)?.steps || [], t0 = one('SELECT started FROM runs WHERE id=?', r.id)?.started; live.delete(r.id); later.delete(r.id);
   const ok = !out.error && !out.stopped, text = (out.text || '').trim();
   run('UPDATE runs SET status=?, error=?, ended=? WHERE id=?', out.stopped ? 'stopped' : ok ? 'done' : 'failed', out.error || '', Date.now(), r.id);
-  const made = diff.filter((d) => d.how !== 'D' && !d.path.startsWith('uploads/')), meta = { run: r.id, ...(diff.length ? { changed: diff.length, undo: before } : {}), ...(r.voice ? { voice: true } : {}) };
+  const made = diff.filter((d) => d.how !== 'D' && !d.path.startsWith('uploads/')), meta = { run: r.id, ...(diff.length ? { changed: diff.length, undo: before } : {}), ...(r.voice ? { voice: true } : {}), ...(trail.length ? { steps: trail.slice(-40).map((s, i, a) => [s[0], Math.max(0, Math.round(((a[i + 1]?.[1] || end) - s[1]) / 1000)), s[2]]), count: trail.length, secs: Math.max(1, Math.round((end - (t0 || trail[0][1])) / 1000)) } : {}) };
   if (text) say(r.room, r.engine, text, { meta }); else if (ok && diff.length) say(r.room, r.engine, 'Done.', { meta });
   for (const f of made.filter((d) => MEDIA.test(d.path)).slice(0, 6)) say(r.room, r.engine, '', { kind: 'file', meta: { path: f.path, isNew: f.how === 'A' } });
   log(r.engine, r.room, out.stopped ? `Stopped: ${r.title}` : ok ? `Finished: ${r.title}${diff.length ? ` (${diff.length} files)` : ''}` : `Hit a problem: ${out.error}`);

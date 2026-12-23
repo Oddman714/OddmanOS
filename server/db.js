@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS rules(id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT
 CREATE TABLE IF NOT EXISTS proposals(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, text TEXT NOT NULL, why TEXT DEFAULT '', data TEXT DEFAULT '{}', status TEXT DEFAULT 'open', ts INTEGER);
 `);
 if (!db.prepare('PRAGMA table_info(runs)').all().some((c) => c.name === 'review')) db.exec('ALTER TABLE runs ADD COLUMN review INTEGER DEFAULT 0');
+if (!db.prepare('PRAGMA table_info(rooms)').all().some((c) => c.name === 'site')) db.exec("ALTER TABLE rooms ADD COLUMN site TEXT DEFAULT ''");
 
 const cache = new Map();
 const st = (sql) => { let s = cache.get(sql); if (!s) cache.set(sql, s = db.prepare(sql)); return s; };
