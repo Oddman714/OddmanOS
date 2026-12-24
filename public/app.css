@@ -225,4 +225,4 @@ hr{border:0;height:1px;background:var(--fill);margin:14px 0}
 .how{list-style:none;margin:4px 0;padding:0;counter-reset:h;display:grid;gap:12px}.how li{counter-increment:h;position:relative;padding-left:40px;min-height:28px;line-height:1.42}.how li::before{content:counter(h);position:absolute;left:0;top:-2px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;background:var(--ink);color:var(--inv)}
 /* The page behind the app, reaching under Safari's floating toolbar, is always the same shade as the app. */
 html,body{background:var(--page,#f7f7f8)}html.dk{--page:#0b0b11;color-scheme:dark}body::before{content:"";position:fixed;inset:-120px 0;background:var(--page,#f7f7f8);z-index:-1;pointer-events:none}
-#os[data-look] #toast div{background:var(--ink);color:var(--inv);border-color:transparent}
+#os[data-look] #toast div:not(#sheet){background:var(--ink);color:var(--inv);border-color:transparent}
