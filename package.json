@@ -1,6 +1,6 @@
 {
   "name": "oddman-os",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "private": true,
   "type": "module",
   "description": "One OS for Claude, ChatGPT and Grok, running on your own subscriptions.",

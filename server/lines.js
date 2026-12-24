@@ -40,7 +40,7 @@ const KIND = {
         else if (m.method === 'item/completed' && it?.type === 'agentMessage' && it.text) { t.text = it.text; t.on.text(it.text); }
         else if (m.method === 'item/started' && it) { const w = { commandExecution: 'Running a command', webSearch: 'Searching the web', fileChange: 'Editing files', imageGeneration: 'Making an image' }[it.type] || (it.type === 'mcpToolCall' ? eng.label(it.server === 'oddman' ? 'oddman_' + it.tool : `${it.server || 'apps'}__${it.tool}`) : ''); if (w) t.on.tool(w); }
         else if (m.method === 'error' && !p.willRetry) t.err = p.error?.message || 'The turn failed.'; else if (m.method === 'turn/completed') t.end(p.turn?.status === 'failed' ? { error: p.turn.error?.message || t.err || 'The turn failed.' } : { text: t.text }); };
-      wire(l, ['app-server']); await call(l, 'initialize', { clientInfo: { name: 'oddman_os', title: 'Oddman OS', version: '1.9.0' } }); put(l, { jsonrpc: '2.0', method: 'initialized' });
+      wire(l, ['app-server']); await call(l, 'initialize', { clientInfo: { name: 'oddman_os', title: 'Oddman OS', version: '1.10.0' } }); put(l, { jsonrpc: '2.0', method: 'initialized' });
       const o = { cwd: l.cwd, approvalPolicy: 'never', sandbox: 'danger-full-access' }; let r; if (sid) r = await call(l, 'thread/resume', { ...o, threadId: sid, excludeTurns: true }).catch(() => null); l.fresh = !r; r ||= await call(l, 'thread/start', o); l.sid = r.thread.id;
     },
     say(l, text) { call(l, 'turn/start', { threadId: l.sid, input: [{ type: 'text', text, text_elements: [] }], effort: 'low' }).then((r) => { if (l.turn) l.turn.turnId ||= r.turn?.id; }, (e) => l.turn?.end({ error: e.message })); },

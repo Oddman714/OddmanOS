@@ -39,6 +39,8 @@ for (const [t, c, d] of [['rooms', 'talk', 'INTEGER DEFAULT 1'], ['runs', 'peek'
 db.exec(`CREATE TABLE IF NOT EXISTS boards(id TEXT PRIMARY KEY, room TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, lead TEXT NOT NULL, goal TEXT NOT NULL, status TEXT NOT NULL, steps TEXT NOT NULL, at INTEGER DEFAULT 0, adds INTEGER DEFAULT 0, note TEXT DEFAULT '', created INTEGER, ended INTEGER DEFAULT 0);`);
 for (const [t, c, d] of [['runs', 'board', "TEXT DEFAULT ''"], ['rooms', 'autofix', 'INTEGER DEFAULT 0'], ['rooms', 'claudeapp', 'INTEGER DEFAULT 0']]) if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
 
+for (const [t, c, d] of [['runs', 'pace', "TEXT DEFAULT ''"], ['flows', 'door', "TEXT DEFAULT ''"], ['flows', 'heard', 'INTEGER DEFAULT 0'], ['flows', 'line', "TEXT DEFAULT '[]'"], ['flowruns', 'input', "TEXT DEFAULT ''"]]) if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
+
 const cache = new Map();
 const st = (sql) => { let s = cache.get(sql); if (!s) cache.set(sql, s = db.prepare(sql)); return s; };
 export const all = (sql, ...a) => st(sql).all(...a);

@@ -62,7 +62,7 @@ label{position:relative}
 /* now */
 #now .stage{display:grid;justify-items:center;padding-top:calc(var(--st) + 56px)}#now{overflow-y:auto;scrollbar-width:none;padding-bottom:calc(var(--sb) + 76px)}#now::-webkit-scrollbar{display:none}
 .heroBox{width:clamp(78px,min(68vw,calc(var(--h,100dvh) - var(--sb) - 494px)),320px);aspect-ratio:1;position:relative;--s:100%}
-.heroBox canvas{width:100%;height:100%}.pull{position:absolute;inset:0}
+.heroBox canvas{width:100%;height:100%}.pull{position:absolute;inset:0}.fall{position:absolute;inset:0;pointer-events:none}.fall>*{position:absolute;inset:0;will-change:transform}.fall i{inset:auto;border-radius:50%;background:radial-gradient(circle at 36% 26%,#fff 4%,#d3d6ea 26%,#7f86a8 62%,#3b3f5a 92%)}
 .team{display:flex;justify-content:center;gap:clamp(4px,4vw,22px);margin-top:-4px;--s:84px}.team button{width:92px;text-align:center}
 .boot .late{opacity:0;transform:translateY(30px)}.late{transition:opacity .5s,transform .8s var(--soft)}.boot .team.late{transform:none}.team.late{transition:opacity .2s}#isle,#grid{transition:transform .6s var(--soft),opacity .4s}.opening :is(#isle,#grid){transform:translateY(-70px);opacity:0}.opening #bar{transform:translateY(170px)}.late:nth-child(2){transition-delay:.12s}.late:nth-child(3){transition-delay:.22s}
 #line{min-height:62px;margin:12px 26px 0;text-align:center}
@@ -218,3 +218,11 @@ hr{border:0;height:1px;background:var(--fill);margin:14px 0}
 .goalrow{display:flex!important;align-items:center;gap:2px;width:calc(100% - 16px);margin:0 8px 8px;padding:6px 12px 6px 6px!important;border-radius:20px;background:var(--fill)!important;--s:38px;text-align:left!important}.goalrow .bot+.bot{margin-left:-11px}.goalrow .grow{margin-left:8px}
 /* what they made */
 .shelf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(min-width:560px){.shelf{grid-template-columns:repeat(3,minmax(0,1fr))}}.thing{display:block!important;border-radius:22px;padding:7px 7px 11px!important;text-align:left!important}.thing>.cut{display:block;padding:0 7px}.thing .b.cut{margin-top:8px;font-size:14.5px}.thing .sub{font-size:13px}.shot{position:relative;display:grid;place-items:center;aspect-ratio:4/3;border-radius:16px;background:var(--fill)}.shot :is(img,video){width:100%;height:100%;object-fit:cover;border-radius:16px}.shot>b{font-size:19px;letter-spacing:.02em;color:var(--sub);text-transform:uppercase}.shot .by{position:absolute;right:3px;bottom:-9px}
+
+#os[data-look] .tray{--gb:rgba(252,252,255,.88);--g:rgba(252,252,255,.88)}#os[data-look].night .tray{--gb:rgba(20,21,31,.9);--g:rgba(20,21,31,.9)}
+.paceBox{padding:8px 14px 10px}.paceBox p{text-align:center;margin-top:8px}.ver{min-height:56px!important}#who>.ver{border-top:1px solid var(--line)}.ver>.sub.cut{max-width:56%}
+.verTop{display:flex;align-items:center;gap:6px;padding:6px 14px 6px 6px;border-bottom:1px solid var(--line)}.vers{max-height:min(330px,calc(var(--h,100dvh) - 300px));border-radius:0 0 24px 24px}.pickd{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--c);color:#0b0b10}
+.how{list-style:none;margin:4px 0;padding:0;counter-reset:h;display:grid;gap:12px}.how li{counter-increment:h;position:relative;padding-left:40px;min-height:28px;line-height:1.42}.how li::before{content:counter(h);position:absolute;left:0;top:-2px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;background:var(--ink);color:var(--inv)}
+/* The page behind the app, reaching under Safari's floating toolbar, is always the same shade as the app. */
+html,body{background:var(--page,#f7f7f8)}html.dk{--page:#0b0b11;color-scheme:dark}body::before{content:"";position:fixed;inset:-120px 0;background:var(--page,#f7f7f8);z-index:-1;pointer-events:none}
+#os[data-look] #toast{background:var(--ink);color:var(--inv);border-color:transparent}

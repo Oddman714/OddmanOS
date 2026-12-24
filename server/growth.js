@@ -71,6 +71,6 @@ export function settle(id, ok) {
   if (ok && p.kind === 'rule') run('INSERT INTO rules(text,why,ts) VALUES(?,?,?)', p.text, p.why, Date.now()); if (ok && p.kind === 'skill') saveSkill(JSON.parse(p.data));
   run('UPDATE proposals SET status=? WHERE id=?', ok ? 'yes' : 'no', p.id); log('you', '', `${ok ? 'Kept' : 'Skipped'}: ${p.text}`); emit('refresh', 'review');
 }
-brain.hooks.reviewDone = (r, ok) => { const n = proposals().length; if (ok) notify('Weekly review', n ? `${n} ${n === 1 ? 'idea' : 'ideas'} for you to keep or skip.` : 'A steady week. Nothing to change.', '/#now').catch(() => {}); };
+brain.hooks.reviewDone = (r, ok) => { if (r.review === 2) return brain.hooks.dayDone?.(r, ok); const n = proposals().length; if (ok) notify('Weekly review', n ? `${n} ${n === 1 ? 'idea' : 'ideas'} for you to keep or skip.` : 'A steady week. Nothing to change.', '/#now').catch(() => {}); };
 brain.hooks.rules = () => rules().slice(0, 30).map((r) => r.text);
 export function tick() { const s = settings(), c = clock(), late = c.mins - (+s.at.slice(0, 2) * 60 + +s.at.slice(3)); if (!s.on || s.day !== c.day || s.last === c.date || late < 0 || late > 180) return; kv.set('review', { ...s, last: c.date }); try { review(); } catch (e) { log('o', '', `No weekly review: ${e.message}`); } }

@@ -90,6 +90,8 @@ void main(){
     nod: [1.1, (o, k) => { o.pitch += .32 * sin(k * PI * 4) * (1 - k); }],
     shake: [1, (o, k) => { o.yaw += .5 * sin(k * PI * 6) * (1 - k); }],
     peek: [2.6, (o, k) => { const b = bell(k); o.x += .32 * b; o.roll -= .42 * b; o.ex = .9 * b; o.wide += .7 * b; }],
+    // He arrives as a falling drop: flattens, splashes, gathers himself up, and only then opens his eyes and lets the ring out.
+    land: [1.5, (o, k, s) => { const e = exp(-s * 4.6); o.sq += .95 * cos(s * 13) * e; o.drops += .74 * exp(-s * 3); o.lid *= s < .3 ? .02 : sm(.3, .48, s); o.spin += 22 * exp(-s * 2.2); o.glow += .7 * e; o.wide += .55 * bell((s - .34) / .7); o.roll += .16 * sin(s * 9) * e; }],
     ringSpin: [1.9, (o, k) => { o.spin += 15 * bell(k); o.y += .06 * bell(k); o.ex = sin(k * 14) * .8; }],
     orbitGaze: [2.8, (o, k, s, r) => { o.ex = cos(r.spin * 2); o.ey = -sin(r.spin * 2) * .5; o.spin += 3; }],
     flare: [1.3, (o, k) => { o.fx += 1.5 * bell(k); o.glow += 1.3 * bell(k); o.sq += -.28 * bell(k); o.wide += .6 * bell(k); }],
@@ -147,7 +149,7 @@ void main(){
       this.blink -= dt; if (this.blink <= 0) { this.blink = random() < .2 ? .28 : 1.6 + random() * 3.6; this.bt = 0; } this.bt += dt; if (this.bt < .13 && M !== 'sleep') o.lid *= .03;
       if (this.drag) { o.x += this.drag[0]; o.y += this.drag[1]; const l = Math.hypot(...this.drag); o.roll -= this.drag[0] * .7; o.sq -= min(.5, l * .55); o.wide += .7; }
       if (this.to) { this.mk += dt / (env.calm ? .3 : this.queue ? .3 : .74); const k = min(1, this.mk); this.m = sm(.05, .9, k); const w = 4 * this.m * (1 - this.m); o.sq += k < .2 ? .75 * bell(k / .4) : -.45 * w; o.turn += sm(.05, .95, k) * 2 * PI; o.drops += w * .85; o.spin += 24 * bell(k); o.glow += w * 1.4; o.scale *= 1 - .14 * w; this.ringTo = this.bot === 'o' ? 1 - sm(.05, .5, k) : this.to === 'o' ? sm(.55, 1, k) : 0; if (k >= 1) { this.bot = this.to; this.to = null; this.m = 0; o.turn = 0; const d = this.done, q = this.queue, me = this.bot; this.done = this.queue = null; if (q && q !== me) this.morph(q); else { this.play('arrive'); setTimeout(() => { if (this.mood === 'idle' && this.bot === me && !this.to) this.play(INTRO[me]); }, 1000); } d && d(); } }
-      else this.ringTo = this.bot === 'o' ? 1 : 0;
+      else { this.soft = max(0, (this.soft || 0) - dt); this.ringTo = this.bot === 'o' && this.soft < .72 ? 1 : 0; }
       if (o.happy) { o.lid *= .5; o.wide += .55; o.ey = min(1, o.ey + .25); } // joy: the eyes squash up
       const p = this.sp;
       // weight: the body leans into sideways motion and stretches along fast vertical motion
@@ -274,7 +276,8 @@ if(hi-lo<.035){gl_FragColor=M;return;}vec2 g=vec2(-((a+b)-(c+e)),(a+c)-(b+e));fl
 vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(texture2D(s,u-g*.5)+texture2D(s,u+g*.5));float lb=lu(B);gl_FragColor=(lb<lo||lb>hi)?A:B;}`;
   let post = null, tex, fb, M = 0; const canvasFor = () => { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); };
   const solo = (on) => { if (live === on || !star) return; live = on; cv.style.opacity = on ? 1 : 0; star.style.opacity = on ? 0 : 1; };
-  let flying = null, rested = 0;
+  let flying = null, rested = 0, falling = null;
+  const shine = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(post.p); if (!post.U) post.U = ['s', 'd', 'm'].map((k) => gl.getUniformLocation(post.p, k)); gl.viewport(0, 0, M, M); gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform1i(post.U[0], 0); gl.uniform2f(post.U[1], 1 / N, 1 / N); gl.uniform2f(post.U[2], M, M); gl.drawArrays(gl.TRIANGLES, 0, 3); };
   function tick(now) {
     requestAnimationFrame(tick); const raw = (now - last) / 1000, dt = min(.05, raw || .016); last = now; env.now = now / 1000; if (!gl || lost) return;
     if (job && !(job.kind === 'full' && flying)) { const r = done(job); if (r !== null) { if (r) { if (job.kind === 'lean') lean = r; else full = r; gl.useProgram(r.p); gl.viewport(0, 0, 1, 1); rig0().uniforms(gl, r.U, [0, 0, 1, 1], false); gl.drawArrays(gl.TRIANGLES, 0, 3); } job = null; } return; }
@@ -282,7 +285,7 @@ vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(
     if (!star || flying || document.hidden || !(starHost ||= star.closest('.v,#gate')).matches('.on,#gate')) return; const r = rig(star); follow(star, r); const P = full || (r.bot === 'o' && !r.to ? lean : null); if (!P) return solo(false);
     pace(raw, now);
     r.step(env.calm ? dt * .25 : dt); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.useProgram(P.p); gl.viewport(0, 0, N, N); gl.clear(gl.COLOR_BUFFER_BIT); r.uniforms(gl, P.U, [0, 0, N, N], false); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(post.p); if (!post.U) post.U = ['s', 'd', 'm'].map((k) => gl.getUniformLocation(post.p, k)); gl.viewport(0, 0, M, M); gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform1i(post.U[0], 0); gl.uniform2f(post.U[1], 1 / N, 1 / N); gl.uniform2f(post.U[2], M, M); gl.drawArrays(gl.TRIANGLES, 0, 3); solo(true);
+    shine(); solo(true); if (falling) { const d = falling; falling = null; requestAnimationFrame(() => d.remove()); }
   }
   const STEPS = [340, 430, 540, 640]; let level = 2, seen = [], wait = 0, tried = false;
   const pace = (raw, now) => { if (raw > .15 || now < wait) { seen.length = 0; return; } seen.push(raw); if (seen.length < 50) return; const a = seen.sort((x, y) => x - y), mid = a[25], high = a[44]; seen = []; wait = now + 1200; const to = high < .0185 ? level + 1 : mid > .0205 && !tried ? level - 1 : level; if (to > 3 || to < 0 || to === level) return; if (to > level) { if (climbed > 1) return; climbed++; } else if (level === 1) tried = true; level = to; size(); }; let climbed = 0;
@@ -297,11 +300,33 @@ vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(
   // The entrance. O curves in from far away, sweeps past close, and drops into place. The compositor flies a still of him, and the live one takes over in the same pose as he lands.
   const FLY = film(84, 2100, (k, s) => { const e = sm(0, .7, k), R = (1 - e) ** 1.1, a = -.9 + 4.4 * e, u = max(0, s - 1.36), q = u ? .2 * cos(u * 15) * exp(-u * 5.2) : 0, x = 50 * R * cos(a), y = -30 * R * sin(a) - 7 * bell((k - .4) / .3); return `translate(${fx2(x)}vw,${fx2(y + q * 9)}vh) rotate(${fx2(-400 * (1 - sm(0, .74, k)))}deg) scale(${fx2((.05 + .95 * e ** 1.7 + .34 * bell((k - .42) / .27)) * (1 + q))},${fx2((.05 + .95 * e ** 1.7 + .34 * bell((k - .42) / .27)) * (1 - q))})`; });
   FLY.frames[84] = { transform: 'none' };
+  // The liquid entrance. A drop of silver swoops in on a real curve, stretched along the way it is travelling, with beads trailing behind. The compositor flies it; the live character takes over at the moment of impact, still carrying the speed.
+  const swoop = (w, h, late = 0, ms = 1180, n = 72) => {
+    const P = [[-.8 * w, -.16 * h], [-.3 * w, .62 * h], [1.02 * w, -.5 * h], [0, 0]], at = (u) => { const v = 1 - u; return [0, 1].map((i) => v * v * v * P[0][i] + 3 * v * v * u * P[1][i] + 3 * v * u * u * P[2][i] + u * u * u * P[3][i]); };
+    const U = (k) => .62 * k + .38 * k * k; let turn = 0, was = null; const frames = [];
+    for (let i = 0; i <= n; i++) {
+      const k = max(0, i / n - late) / (1 - late), u = U(k), a = at(max(0, u - .004)), b = at(min(1, u + .004)), p = at(u), v = Math.hypot(b[0] - a[0], b[1] - a[1]) / (min(1, u + .004) - max(0, u - .004)) * (.62 + .76 * k) / ms * 1000; let g = Math.atan2(b[1] - a[1], b[0] - a[0]); if (was !== null) { while (g - was > PI) g -= 2 * PI; while (g - was < -PI) g += 2 * PI; } was = g; turn = g;
+      const st = 1 + min(.5, v / 5200), sc = (.16 + .84 * sm(0, .55, k)) * (1 + .3 * bell((k - .3) / .5)) * (1 - .1 * sm(.7, 1, k)); frames.push([p[0], p[1], turn, sc, st, k]);
+    }
+    return { ms, frames };
+  };
+  const BEADS = [[.055, .17], [.1, .12], [.15, .085], [.21, .06]];
+  // One still of the drop, drawn by the same shader, so it is the same metal as he is.
+  const blob = (P) => { const r = new Rig('o'), out = document.createElement('canvas'), set = {}; out.width = out.height = M || 540; r.sp.ring.v = 0; r.sp.drops.v = .6; r.t = 3; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.useProgram(P.p); gl.viewport(0, 0, N, N); gl.clear(gl.COLOR_BUFFER_BIT); r.uniforms(gl, P.U, [0, 0, N, N], false); gl.uniform2f(P.U.gaze, 60, 0); gl.uniform1f(P.U.scl, .82); gl.uniform1f(P.U.fx, 1.6); gl.uniform1f(P.U.drops, .3); gl.uniform2f(P.U.pos, .14, 0); gl.uniform3fv(P.U.drop, [-.5, .1, 0, -.5, -.1, 0, -.66, 0, 0, -.8, 0, 0]); gl.drawArrays(gl.TRIANGLES, 0, 3); shine(); out.getContext('2d').drawImage(cv, 0, 0, out.width, out.height); return out; };
   const visible = () => new Promise((ok) => { const go = () => document.hidden ? document.addEventListener('visibilitychange', go, { once: true }) : ok(); if (!window.IntersectionObserver) return go(); const io = new IntersectionObserver((x) => { if (x.some((y) => y.isIntersecting && y.intersectionRatio > .4)) { io.disconnect(); go(); } }, { threshold: [0, .5, 1] }); io.observe(root); setTimeout(() => { io.disconnect(); ok(); }, 6000); });
   async function greet(c, onLand) {
     if (flying) return; const box = c.closest('.heroBox'), s = sheet('o-' + theme()); flying = true; box.classList.remove('alive'); box.style.visibility = 'hidden'; await Promise.race([Promise.all([visible(), s.wait.then(() => s.im.decode?.()).catch(() => {})]), new Promise((r) => setTimeout(r, 7000))]); still(c); solo(false); if (cv) cv.style.opacity = 0; c.style.opacity = 1;
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); await new Promise((r) => setTimeout(r, 220)); box.style.visibility = ''; booted = true;
     const end = () => { if (flying !== true) return; flying = null; rested = performance.now(); box.classList.add('alive'); if (rigs.has(c)) rigs.delete(c); rig(c).clips = []; setTimeout(() => { if (star === c && !rig(c).to) rig(c).play('ringSpin'); }, 420); };
+    if (!env.calm && box.animate && gl && !lost && cv) { for (let i = 0; i < 40 && !(full || lean); i++) await new Promise((r) => setTimeout(r, 25)); }
+    const P = full || lean; if (P && !env.calm && box.animate && !lost && star === c) {
+      const b = box.getBoundingClientRect(), W = innerWidth, H = innerHeight, S = swoop(min(W, 900), min(H, 900)), nest = document.createElement('div'); nest.className = 'fall'; nest.dataset.own = 1; const im = blob(P); nest.append(im); box.append(nest); c.style.opacity = 0; cv.style.opacity = 0;
+      BEADS.forEach(([late, size]) => { const i = document.createElement('i'), F = swoop(min(W, 900), min(H, 900), late); i.style.width = i.style.height = size * 100 + '%'; i.style.left = i.style.top = 50 - size * 50 + '%'; nest.prepend(i); i.animate(F.frames.map(([x, y, t, sc, st, k]) => ({ transform: `translate(${fx2(x)}px,${fx2(y)}px) rotate(${fx2(t)}rad) scale(${fx2(sc * st)},${fx2(sc / Math.sqrt(st))})`, opacity: k > 0 ? 1 : 0 })), { duration: F.ms, easing: 'linear', fill: 'forwards' }); });
+      const fly = im.animate(S.frames.map(([x, y, t, sc, st]) => ({ transform: `translate(${fx2(x)}px,${fx2(y)}px) rotate(${fx2(t)}rad) scale(${fx2(sc * st)},${fx2(sc / Math.sqrt(st))})` })), { duration: S.ms, easing: 'linear', fill: 'forwards' });
+      let hit = false; const land = () => { if (hit) return; hit = true; flying = null; rested = performance.now(); rigs.delete(c); const r = rig(c), [, , t] = S.frames[S.frames.length - 1], q = r.sp; q.ring.v = 0; q.drops.v = .7; q.sq.v = .7; q.lidL.v = q.lidR.v = 0; q.x.s = 4.6 * cos(t); q.y.s = -4.6 * sin(t); q.roll.s = -5; q.scale.v = .9; r.soft = 1.1; r.mood = c.dataset.mood || 'idle'; r.play('land'); falling = nest; box.classList.add('alive'); onLand?.(); setTimeout(() => { if (falling === nest) { falling = null; nest.remove(); solo(false); c.style.opacity = live ? 0 : 1; } }, 700); };
+      fly.onfinish = fly.oncancel = land; setTimeout(land, S.ms + 400); return;
+    }
+    c.style.opacity = 1;
     if (env.calm || !box.animate) { end(); onLand?.(); return; } const a = box.animate(FLY.frames, { duration: FLY.ms, easing: 'linear' }); a.onfinish = a.oncancel = end; setTimeout(() => onLand?.(), 1360);
   }
   // The other three spring out of the big one and land in their places.

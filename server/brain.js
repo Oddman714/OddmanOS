@@ -63,7 +63,7 @@ export function pickAloud(text, roomId) {
   return up.find((e) => !said.includes(e)) || said[said.length - 1] || pick(text, roomId);
 }
 const MENTION = { claude: 'claude', chatgpt: 'chatgpt', gpt: 'chatgpt', chat: 'chatgpt', grok: 'grok' };
-export function send(roomId, { text = '', to = 'o', model = '', files = [], voice = false, re = 0, lead = false } = {}) {
+export function send(roomId, { text = '', to = 'o', model = '', pace = '', files = [], voice = false, re = 0, lead = false } = {}) {
   const r = room(roomId); text = String(text).trim().slice(0, 40000);
   files = files.filter((f) => typeof f === 'string').slice(0, 10).map((f) => path.relative(fs.realpathSync(ws.ensure(roomId)), ws.safe(roomId, f)));
   if (!text && !files.length) throw new Error('Type something first.');
@@ -77,15 +77,15 @@ export function send(roomId, { text = '', to = 'o', model = '', files = [], voic
   if (!who.length || !who[0]) { say(roomId, 'o', 'Nobody is signed in yet. Open Engines and connect one, then send that again.', { kind: 'note' }); return m; }
   if (!all3 && !eng.status[who[0]].on) { say(roomId, 'o', `${NAMES[who[0]]} is not signed in yet. Connect it in Engines, or pick someone else.`, { kind: 'note' }); return m; }
   const push = lead && !all3 && budget.rules().lead ? `\n\n(${NAMES.you} wants one of you to run this from start to finish. Take the lead with take_lead.)` : '';
-  who.forEach((e, i) => queue({ room: roomId, engine: e, model: who.length === 1 ? model : '', task: (q ? `(Replying to #${q.id} from ${NAMES[q.who] || q.who}: "${q.text.slice(0, 300)}") ${text}` : text || 'Look at the files I just added.') + push, files, auto, voice, chain: m.id, title: text.slice(0, 80) || 'Look at files', group: all3 && i > 0 }));
+  who.forEach((e, i) => queue({ room: roomId, engine: e, model: who.length === 1 ? model : '', pace, task: (q ? `(Replying to #${q.id} from ${NAMES[q.who] || q.who}: "${q.text.slice(0, 300)}") ${text}` : text || 'Look at the files I just added.') + push, files, auto, voice, chain: m.id, title: text.slice(0, 80) || 'Look at files', group: all3 && i > 0 }));
   if (/^New (room|chat)$/.test(r.title) && text) { run('UPDATE rooms SET title=? WHERE id=?', text.replace(/\s+/g, ' ').slice(0, 34), roomId); emit('refresh', 'rooms'); }
   return m;
 }
 
 /* ---------- queue ---------- */
-export function queue({ room: roomId, engine, model = '', task, title = '', depth = 0, auto = false, voice = false, flowrun = '', step = 0, files = [], group = false, review = 0, peek = 0, re = 0, chain = 0, board = '' }) {
+export function queue({ room: roomId, engine, model = '', pace = '', task, title = '', depth = 0, auto = false, voice = false, flowrun = '', step = 0, files = [], group = false, review = 0, peek = 0, re = 0, chain = 0, board = '' }) {
   const id = uid(12); if (group) task += '\n\n(Everyone was asked. Build on or disagree with what your teammates already said above, and do not repeat them.)';
-  run("INSERT INTO runs(id,room,engine,model,task,title,status,depth,auto,voice,flowrun,step,files,created,review,peek,re,chain,board) VALUES(?,?,?,?,?,?,'queued',?,?,?,?,?,?,?,?,?,?,?,?)", id, roomId, engine, model, task, title || task.slice(0, 80), depth, +auto, Number(voice) || 0, flowrun, step, JSON.stringify(files), Date.now(), +!!review, peek, re, chain, board);
+  run("INSERT INTO runs(id,room,engine,model,pace,task,title,status,depth,auto,voice,flowrun,step,files,created,review,peek,re,chain,board) VALUES(?,?,?,?,?,?,?,'queued',?,?,?,?,?,?,?,?,?,?,?,?)", id, roomId, engine, model, ['quick', 'deep'].includes(pace) ? pace : '', task, title || task.slice(0, 80), depth, +auto, Number(voice) || 0, flowrun, step, JSON.stringify(files), Date.now(), Number(review) || 0, peek, re, chain, board);
   emit('runs', running()); setImmediate(pump); return id;
 }
 export const running = () => all("SELECT r.id, r.room, r.engine, r.title, r.status, r.started, r.peek, r.voice, r.board, m.title AS place FROM runs r JOIN rooms m ON m.id=r.room WHERE r.status IN ('queued','running') ORDER BY r.created").map((r) => ({ ...r, text: live.get(r.id)?.text || '', tool: live.get(r.id)?.tool || '', steps: live.get(r.id)?.steps?.slice(-4).map((s) => s[0]) || [], count: live.get(r.id)?.steps?.length || 0, secs: r.started ? Math.round((Date.now() - r.started) / 1000) : 0 }));
@@ -133,7 +133,7 @@ async function start(r) {
     if (live.get(r.id)?.cancel) { out = { stopped: true }; break; }
     let last = 0; const L = live.get(r.id), beat = (f) => { const n = Date.now(); if (f || n - last > 90) { last = n; emit('live', { id: r.id, room: r.room, engine: r.engine, text: L.text.slice(-6000), tool: L.tool, steps: L.steps.slice(-4).map((s) => s[0]), count: L.steps.length }); } };
     const viaBot = r.engine === 'grok' && grokbot.on() && !r.review && (!r.voice || !eng.status.grok.direct) && !away, model = r.model || (r.voice && r.engine === 'claude' ? 'sonnet' : '');
-    const viaLine = onLine && !viaBot && lines.ready(r.engine, r.room), h = (viaLine ? (a, b) => lines.turn(r.engine, { ...a, room: r.room }, b) : viaBot ? (a, b) => grokbot.turn({ ...a, prompt: brief(r, 0, true), ctx: tokens.get(token) }, b) : (a, b) => eng.turn(r.engine, a, b))({ id: r.id, prompt: viaBot ? '' : brief(r, ses?.seen || 0, !ses), model, sid: ses?.sid, cwd, images, token }, { text: (t) => { L.text = t; L.tool = ''; beat(); }, tool: (t) => { L.tool = t; const p = L.steps[L.steps.length - 1]; if (p?.[0] === t) p[2]++; else if (L.steps.length < 200) L.steps.push([t, Date.now(), 1]); beat(true); }, limit: (i) => { if (i) plans.later(); } });
+    const viaLine = onLine && !viaBot && lines.ready(r.engine, r.room), h = (viaLine ? (a, b) => lines.turn(r.engine, { ...a, room: r.room }, b) : viaBot ? (a, b) => grokbot.turn({ ...a, prompt: brief(r, 0, true), ctx: tokens.get(token) }, b) : (a, b) => eng.turn(r.engine, a, b))({ id: r.id, prompt: viaBot ? '' : brief(r, ses?.seen || 0, !ses), model, pace: r.pace, sid: ses?.sid, cwd, images, token }, { text: (t) => { L.text = t; L.tool = ''; beat(); }, tool: (t) => { L.tool = t; const p = L.steps[L.steps.length - 1]; if (p?.[0] === t) p[2]++; else if (L.steps.length < 200) L.steps.push([t, Date.now(), 1]); beat(true); }, limit: (i) => { if (i) plans.later(); } });
     L.stop = h.stop; if (L.cancel) h.stop(); out = await h.done; if (viaBot && out.text) out.bot = true;
     if (out.away && eng.status.grok.direct) { away = true; say(r.room, 'o', `${out.error} The quick Grok is answering instead.`, { kind: 'note' }); k--; continue; }
     if (out.dropped && !out.stopped) { L.text = ''; if (k === 0) continue; }
@@ -162,7 +162,7 @@ function finish(r, out = {}, { before = '', after = '', diff = [] } = {}) {
   if (!ok && !out.stopped) {
     if (out.auth) { eng.status[r.engine].on = false; eng.check(r.engine).then(() => emit('refresh', 'engines')); }
     const next = out.limit || out.auth ? ENGINES.find((e) => e !== r.engine && eng.status[e].on && !eng.resting(e) && !one("SELECT 1 AS x FROM runs WHERE room=? AND engine=? AND task=? AND status='failed' AND ended>?", r.room, e, r.task, Date.now() - 36e5)) : null;
-    if (next && (r.auto || r.flowrun || r.depth || r.board)) { say(r.room, 'o', `${NAMES[r.engine]} ${out.limit ? 'hit its plan limit' : 'needs signing in again'}, so ${NAMES[next]} is taking over.`, { kind: 'note' }); queue({ room: r.room, engine: next, task: r.task, title: r.title, depth: r.depth, auto: true, voice: r.voice, flowrun: r.flowrun, step: r.step, files: JSON.parse(r.files), review: r.review, board: r.board }); moved = true; }
+    if (next && (r.auto || r.flowrun || r.depth || r.board)) { say(r.room, 'o', `${NAMES[r.engine]} ${out.limit ? 'hit its plan limit' : 'needs signing in again'}, so ${NAMES[next]} is taking over.`, { kind: 'note' }); queue({ room: r.room, engine: next, pace: r.pace, task: r.task, title: r.title, depth: r.depth, auto: true, voice: r.voice, flowrun: r.flowrun, step: r.step, files: JSON.parse(r.files), review: r.review, board: r.board }); moved = true; }
     else say(r.room, 'o', out.limit ? `${NAMES[r.engine]} is at its plan limit until about ${when(eng.resting(r.engine) || Date.now() + 36e5)}. ${ENGINES.some((e) => e !== r.engine && eng.status[e].on && !eng.resting(e)) ? 'Someone else can take this one.' : ''}`.trim() : out.auth ? `${NAMES[r.engine]} needs you to sign in again. Open Engines.` : `${NAMES[r.engine]} ran into a problem: ${out.error.slice(0, 280)}`, { kind: 'note', meta: { retry: r.id } });
   }
   if (ok) for (const p of passes) queue({ room: r.room, engine: p.to, task: p.task, title: p.task.slice(0, 80), depth: r.depth + 1, auto: true, voice: r.voice, flowrun: r.flowrun, step: r.step, board: r.board });
@@ -204,9 +204,9 @@ export function react(id, who, x, wait = 3000) {
 export function weigh(id) { const m = one('SELECT * FROM messages WHERE id=?', Number(id)); if (!m) throw new Error('That message is gone.'); const who = banter.audience(m.who); if (!who.length) throw new Error('Nobody else is free right now.'); for (const e of who) queue({ room: m.room, engine: e, task: `${NAMES.you} wants your honest take on ${m.who === 'you' ? 'his own message' : `${NAMES[m.who]}'s message`} #${m.id}: "${m.text.slice(0, 2000)}". Say what is right, what is wrong or missing, and what you would do instead, in two or three sentences. Check facts before you claim them.`, title: 'Second opinion', depth: 3, chain: m.id }); return { asked: who.map((e) => NAMES[e]) }; }
 export const setTalk = (id, on) => { const r = room(id); run('UPDATE rooms SET talk=? WHERE id=?', +!!on, r.id); if (!on) hush(r.id); emit('refresh', 'rooms'); };
 
-export const hooks = { flowStep() {}, watching: () => false, rules: () => [], reviewDone() {}, board() {}, boardOpen() {}, boardAnswer() {}, flowAnswer() {} };
+export const hooks = { flowStep() {}, watching: () => false, rules: () => [], reviewDone() {}, board() {}, boardOpen() {}, boardAnswer() {}, flowAnswer() {}, flowNew() {} };
 export function stop(id) { const r = one('SELECT * FROM runs WHERE id=?', String(id)); if (!r) return; if (r.status === 'queued') { finish(r, { stopped: true }); return; } const l = live.get(id); if (l) { l.cancel = true; l.stop?.(); } }
-export function retry(id) { const r = one("SELECT * FROM runs WHERE id=? AND status IN ('failed','stopped')", String(id)); if (!r) throw new Error('That one is not waiting for a retry.'); return queue({ room: r.room, engine: r.engine, model: r.model, task: r.task, title: r.title, depth: r.depth, auto: !!r.auto, files: JSON.parse(r.files), review: r.review }); }
+export function retry(id) { const r = one("SELECT * FROM runs WHERE id=? AND status IN ('failed','stopped')", String(id)); if (!r) throw new Error('That one is not waiting for a retry.'); return queue({ room: r.room, engine: r.engine, model: r.model, pace: r.pace, task: r.task, title: r.title, depth: r.depth, auto: !!r.auto, files: JSON.parse(r.files), review: r.review }); }
 export function pass(ctx, to, task) {
   if (!ENGINES.includes(to)) throw new Error('Pass to claude, chatgpt or grok.'); if (to === ctx.engine) throw new Error('You cannot pass work to yourself.'); if (!eng.status[to].on) throw new Error(`${NAMES[to]} is not signed in right now, so finish this yourself or tell ${NAMES.you}.`); if (eng.resting(to)) throw new Error(`${NAMES[to]} is at its plan limit until ${when(eng.resting(to))}. Finish this yourself.`);
   if (ctx.depth >= MAX_DEPTH) throw new Error('This has been handed over enough times. Finish it yourself.'); const l = later.get(ctx.run); if (!l) throw new Error('Your turn has ended.'); if (l.length >= 3) throw new Error('Three handoffs per turn is the limit.');
@@ -234,6 +234,7 @@ export async function decide(id, ok) {
   }
   if (a.type === 'tool') { const w = waiting.get(d.id); waiting.delete(d.id); if (!w) return 'That one had already timed out, so nothing was done.'; w.ok(ok); return ok ? `${NAMES[d.who]} is doing it.` : 'Stopped. Nothing was changed.'; }
   if (a.type === 'board') { hooks.boardAnswer(a, ok); return ok ? 'On it.' : 'Stopped there.'; }
+  if (a.type === 'newflow') { if (!ok) return 'Left it.'; hooks.flowNew(a.flow); return 'It is on.'; }
   if (a.type === 'flow') { hooks.flowAnswer(a, ok); return ok ? 'On it.' : 'Stopped there.'; }
   say(d.room, 'you', `${d.title} ${ok ? d.yes : d.no}.`, {});
   if (eng.status[d.who]?.on) queue({ room: d.room, engine: d.who, task: `${NAMES.you} answered your question "${d.title}": ${ok ? d.yes : d.no}. Carry on from there.`, title: d.title });
