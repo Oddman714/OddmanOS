@@ -92,6 +92,8 @@ void main(){
     peek: [2.6, (o, k) => { const b = bell(k); o.x += .32 * b; o.roll -= .42 * b; o.ex = .9 * b; o.wide += .7 * b; }],
     // He arrives as a falling drop: flattens, splashes, gathers himself up, and only then opens his eyes and lets the ring out.
     land: [1.5, (o, k, s) => { const e = exp(-s * 4.6); o.sq += .95 * cos(s * 13) * e; o.drops += .74 * exp(-s * 3); o.lid *= s < .3 ? .02 : sm(.3, .48, s); o.spin += 22 * exp(-s * 2.2); o.glow += .7 * e; o.wide += .55 * bell((s - .34) / .7); o.roll += .16 * sin(s * 9) * e; }],
+    // He settles out of the ring of light: a soft wobble, eyes open, and the light around him tips over into his ring.
+    wake: [1.5, (o, k, s) => { const e = exp(-s * 4.4); o.sq += .5 * sin(s * 12.5) * e; o.lid *= s < .2 ? .02 : sm(.2, .4, s); o.spin += 20 * exp(-s * 1.9); o.glow += .8 * e; o.wide += .5 * bell((s - .26) / .7); o.y += .1 * bell(s / .55); o.roll += .1 * sin(s * 8) * e; }],
     ringSpin: [1.9, (o, k) => { o.spin += 15 * bell(k); o.y += .06 * bell(k); o.ex = sin(k * 14) * .8; }],
     orbitGaze: [2.8, (o, k, s, r) => { o.ex = cos(r.spin * 2); o.ey = -sin(r.spin * 2) * .5; o.spin += 3; }],
     flare: [1.3, (o, k) => { o.fx += 1.5 * bell(k); o.glow += 1.3 * bell(k); o.sq += -.28 * bell(k); o.wide += .6 * bell(k); }],
@@ -276,13 +278,13 @@ if(hi-lo<.035){gl_FragColor=M;return;}vec2 g=vec2(-((a+b)-(c+e)),(a+c)-(b+e));fl
 vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(texture2D(s,u-g*.5)+texture2D(s,u+g*.5));float lb=lu(B);gl_FragColor=(lb<lo||lb>hi)?A:B;}`;
   let post = null, tex, fb, M = 0; const canvasFor = () => { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); };
   const solo = (on) => { if (live === on || !star) return; live = on; cv.style.opacity = on ? 1 : 0; star.style.opacity = on ? 0 : 1; };
-  let flying = null, rested = 0, falling = null;
+  let flying = null, rested = 0, falling = null, hushed = false;
   const shine = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(post.p); if (!post.U) post.U = ['s', 'd', 'm'].map((k) => gl.getUniformLocation(post.p, k)); gl.viewport(0, 0, M, M); gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform1i(post.U[0], 0); gl.uniform2f(post.U[1], 1 / N, 1 / N); gl.uniform2f(post.U[2], M, M); gl.drawArrays(gl.TRIANGLES, 0, 3); };
   function tick(now) {
     requestAnimationFrame(tick); const raw = (now - last) / 1000, dt = min(.05, raw || .016); last = now; env.now = now / 1000; if (!gl || lost) return;
     if (job && !(job.kind === 'full' && flying)) { const r = done(job); if (r !== null) { if (r) { if (job.kind === 'lean') lean = r; else full = r; gl.useProgram(r.p); gl.viewport(0, 0, 1, 1); rig0().uniforms(gl, r.U, [0, 0, 1, 1], false); gl.drawArrays(gl.TRIANGLES, 0, 3); } job = null; } return; }
     if (!full && !job && booted && !flying && now - rested > 1500) { job = { kind: 'full', ...make(FRAG) }; return; }
-    if (!star || flying || document.hidden || !(starHost ||= star.closest('.v,#gate')).matches('.on,#gate')) return; const r = rig(star); follow(star, r); const P = full || (r.bot === 'o' && !r.to ? lean : null); if (!P) return solo(false);
+    if (!star || flying || hushed || document.hidden || !(starHost ||= star.closest('.v,#gate')).matches('.on,#gate')) return; const r = rig(star); follow(star, r); const P = full || (r.bot === 'o' && !r.to ? lean : null); if (!P) return solo(false);
     pace(raw, now);
     r.step(env.calm ? dt * .25 : dt); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.useProgram(P.p); gl.viewport(0, 0, N, N); gl.clear(gl.COLOR_BUFFER_BIT); r.uniforms(gl, P.U, [0, 0, N, N], false); gl.drawArrays(gl.TRIANGLES, 0, 3);
     shine(); solo(true); if (falling) { const d = falling; falling = null; requestAnimationFrame(() => d.remove()); }
@@ -313,6 +315,16 @@ vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(
   const BEADS = [[.055, .17], [.1, .12], [.15, .085], [.21, .06]];
   // One still of the drop, drawn by the same shader, so it is the same metal as he is.
   const blob = (P) => { const r = new Rig('o'), out = document.createElement('canvas'), set = {}; out.width = out.height = M || 540; r.sp.ring.v = 0; r.sp.drops.v = .6; r.t = 3; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.useProgram(P.p); gl.viewport(0, 0, N, N); gl.clear(gl.COLOR_BUFFER_BIT); r.uniforms(gl, P.U, [0, 0, N, N], false); gl.uniform2f(P.U.gaze, 60, 0); gl.uniform1f(P.U.scl, .82); gl.uniform1f(P.U.fx, 1.6); gl.uniform1f(P.U.drops, .3); gl.uniform2f(P.U.pos, .14, 0); gl.uniform3fv(P.U.drop, [-.5, .1, 0, -.5, -.1, 0, -.66, 0, 0, -.8, 0, 0]); gl.drawArrays(gl.TRIANGLES, 0, 3); shine(); out.getContext('2d').drawImage(cv, 0, 0, out.width, out.height); return out; };
+  // The front door hands him over: a still of his body with no ring and closed eyes, exactly the size of the ring of light, that it can carry back into place.
+  async function pod(c) {
+    for (let i = 0; i < 60 && !(full || lean); i++) await new Promise((r) => setTimeout(r, 40)); const P = full || lean; if (!P || lost || !cv || env.calm || flying || !c) return null; if (star !== c) scan(); if (star !== c) return null;
+    const box = c.closest('.heroBox'); flying = true; booted = true; box.classList.remove('alive'); box.style.visibility = ''; still(c); solo(false); size(); c.style.opacity = 0; cv.style.opacity = 0;
+    const r = new Rig('o'), out = document.createElement('canvas'), nest = document.createElement('div'); r.t = 3; r.sp.ring.v = 0; r.sp.lidL.v = r.sp.lidR.v = 0; out.width = out.height = M; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.useProgram(P.p); gl.viewport(0, 0, N, N); gl.clear(gl.COLOR_BUFFER_BIT); r.uniforms(gl, P.U, [0, 0, N, N], false); gl.uniform2f(P.U.gaze, 60, 0); gl.drawArrays(gl.TRIANGLES, 0, 3); shine(); const x = out.getContext('2d', { willReadFrequently: true }); x.drawImage(cv, 0, 0);
+    const row = x.getImageData(0, M >> 1, M, 1).data; let n = 0; for (let i = 3; i < row.length; i += 4) if (row[i] > 128) n++; const frac = n > M * .2 ? n / M / 2 : .3, b = box.getBoundingClientRect(), R = b.width * frac, X = b.x + b.width / 2, Y = b.y + b.height / 2;
+    nest.className = 'fall'; nest.dataset.own = 1; nest.append(out); nest.style.visibility = 'hidden'; box.append(nest);
+    return { at: () => ({ x: X, y: Y, r: R }), move: (x, y, r) => { nest.style.visibility = ''; out.style.transform = `translate(${fx2(x - X)}px,${fx2(y - Y)}px) scale(${(r * .985 / R).toFixed(4)})`; },
+      wake: () => { flying = null; rested = performance.now(); rigs.delete(c); const g = rig(c), q = g.sp; q.ring.v = 0; q.lidL.v = q.lidR.v = 0; g.soft = .86; g.mood = c.dataset.mood || 'idle'; g.play('wake'); falling = nest; box.classList.add('alive'); setTimeout(() => { if (falling === nest) { falling = null; nest.remove(); solo(false); c.style.opacity = live ? 0 : 1; } }, 700); } };
+  }
   const visible = () => new Promise((ok) => { const go = () => document.hidden ? document.addEventListener('visibilitychange', go, { once: true }) : ok(); if (!window.IntersectionObserver) return go(); const io = new IntersectionObserver((x) => { if (x.some((y) => y.isIntersecting && y.intersectionRatio > .4)) { io.disconnect(); go(); } }, { threshold: [0, .5, 1] }); io.observe(root); setTimeout(() => { io.disconnect(); ok(); }, 6000); });
   async function greet(c, onLand) {
     if (flying) return; const box = c.closest('.heroBox'), s = sheet('o-' + theme()); flying = true; box.classList.remove('alive'); box.style.visibility = 'hidden'; await Promise.race([Promise.all([visible(), s.wait.then(() => s.im.decode?.()).catch(() => {})]), new Promise((r) => setTimeout(r, 7000))]); still(c); solo(false); if (cv) cv.style.opacity = 0; c.style.opacity = 1;
@@ -365,5 +377,5 @@ vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(
   const typing = () => { env.touch = performance.now() / 1000; env.gaze = [.25 * sin(env.touch * 7), -.95]; for (const p of pups) { if (!p.on() || !p.near()) continue; if (p.c.closest('#bar')) { roll(p.ac, 'tap'); p.do([() => { p.wide = .5; p.lids(1); p.gaze(.3 + random() * .6, .8, 120); }, 900]); } else if (p.c.closest('.team') && p.mood === 'idle') p.do([() => p.gaze(0, -.95, 220), 1100]); } };
   const poke = (c) => { const p = pupOf.get(c); if (!p) return live && c === star ? rig(c).poke() : play(c, 'boing'); const n = performance.now(); p.hits = (p.hits || []).filter((x) => n - x < 2600); p.hits.push(n); if (p.hits.length > 5) { p.hits = []; return p.act('dizzy'); } p.act(p.last = pickOne(['boing', 'giggle', 'hop', 'spin', 'dance', 'melt'].filter((x) => x !== p.last))); };
   const toy = (c, onTap) => { c._tap = onTap; };
-  window.Cast = { start, toy, rig, env, IDS, scan, play, poke, typing, burst, clips: Object.keys(CLIPS), _live: () => live, _full: () => !!full, _test: { Rig, FRAG, LEAN, env, CLIPS, CELL, REST, IDS } };
+  window.Cast = { pod, hush: (x) => { hushed = x; }, start, toy, rig, env, IDS, scan, play, poke, typing, burst, clips: Object.keys(CLIPS), _live: () => live, _full: () => !!full, _test: { Rig, FRAG, LEAN, env, CLIPS, CELL, REST, IDS } };
 })();

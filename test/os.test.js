@@ -172,3 +172,10 @@ test('the day ahead reads only the lines it asked for', async () => {
   const m = await import('../server/morning.js'), p = m.parse('Sure!\nEVENT | 9:30 | Dentist | Main St\n- EVENT | all day | Birthday |\nMAIL | Bank | card expires\nIGNORE | everything');
   assert.deepEqual(p, { cal: [{ at: '09:30', text: 'Dentist', sub: 'Main St' }, { at: '', text: 'Birthday', sub: '' }], mail: [{ text: 'card expires', sub: 'Bank' }] }); assert.throws(() => m.set({ apps: true }), /Connect/);
 });
+
+test('the PIN guards a known device and never stands in for the passcode', async () => {
+  const l = await import('../server/lock.js'); assert.equal(l.isOpen(''), true); assert.equal(l.view().offer, true); assert.throws(() => l.set('12a4', ''), /four digits/);
+  const k = l.set('4821', ''); assert.ok(l.isOpen(k)); assert.ok(!l.isOpen('')); assert.ok(!l.isOpen('0'.repeat(48))); assert.ok(!JSON.stringify(db.all('SELECT * FROM kv')).includes('4821')); assert.ok(!JSON.stringify(db.all('SELECT * FROM kv')).includes(k));
+  assert.ok(l.check('4821')); const k2 = l.grant(); for (let i = 0; i < 5; i++) assert.ok(!l.check('0000')); assert.ok(l.spent()); assert.ok(!l.check('4821'), 'the right PIN no longer helps after five misses'); assert.ok(l.isOpen(k2), 'someone already in stays in');
+  const k3 = l.grant(); assert.ok(!l.spent()); assert.throws(() => l.after(7), /choices/); l.after(1); l.shut(k3); assert.ok(!l.isOpen(k3)); assert.throws(() => l.set('1111', k3), /current PIN/); assert.throws(() => l.off(''), /current PIN/); l.off(k2); assert.ok(l.isOpen('')); assert.equal(l.view().offer, false);
+});
