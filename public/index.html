@@ -11,7 +11,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="darkreader-lock">
 <meta name="theme-color" content="#f7f7f8">
-<script>try{if(localStorage.getItem("os.look")==='"night"'){document.documentElement.classList.add("dk");document.querySelector("meta[name=theme-color]").content="#0b0b11"}}catch(e){}</script>
+<script>try{if(localStorage.getItem("os.look")==='"night"'){document.documentElement.classList.add("dk");document.querySelector("meta[name=theme-color]").content="#060609"}}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -46,7 +46,7 @@
 <button class="tool tap" data-do="all"><span class="bot" data-bot="o" aria-hidden="true"></span>Ask everyone</button>
 <button class="tool tap" data-do="tool" data-a="o|flow"><span class="bot" data-bot="o" data-mood="work" aria-hidden="true"></span>Automate</button></div>
 <button class="goalrow tap" data-do="goal"><span class="bot" data-bot="claude" aria-hidden="true"></span><span class="bot" data-bot="chatgpt" aria-hidden="true"></span><span class="bot" data-bot="grok" aria-hidden="true"></span><span class="grow"><span class="b" style="display:block">Give them a goal</span><span class="sub">One leads, the others pitch in</span></span></button><div id="skillRow"></div></div>
-<form id="bar" class="glass solid lift" autocomplete="off"><div id="barFiles" style="display:flex;gap:6px;overflow:auto;padding:0 4px"></div><textarea id="ask" rows="1" placeholder="Ask anything" aria-label="Message" enterkeyhint="send"></textarea><div class="in">
+<form id="bar" class="glass solid lift" autocomplete="off"><canvas id="hum" aria-hidden="true"></canvas><div id="barFiles" style="display:flex;gap:6px;overflow:auto;padding:0 4px"></div><textarea id="ask" rows="1" placeholder="Ask anything" aria-label="Message" enterkeyhint="send"></textarea><div class="in">
 <button type="button" class="ic rd tap" data-do="tray" data-a="tools" aria-label="Tools"><svg id="plusI" style="transition:transform .55s var(--pop)" width="20" height="20" viewBox="0 0 18 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 2.500v13M2.500 9h13"/></svg></button>
 <button type="button" id="barWho" class="tap" data-do="tray" data-a="who" aria-label="Choose who takes it"><span class="bot" data-bot="o" data-liquid="1" aria-hidden="true" style="--s:40px"></span><span id="whoName">Auto</span></button><span class="grow"></span>
 <button type="button" id="mic" class="ic rd tap" data-do="dict" aria-label="Dictate"><svg width="17" height="19" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="1.500" width="6" height="10.500" rx="3"/><path d="M2.500 9.500a6.500 6.500 0 0 0 13 0M9 16v2.500"/></svg></button>
