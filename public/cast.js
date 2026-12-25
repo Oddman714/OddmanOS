@@ -93,7 +93,7 @@ void main(){
     // He arrives as a falling drop: flattens, splashes, gathers himself up, and only then opens his eyes and lets the ring out.
     land: [1.5, (o, k, s) => { const e = exp(-s * 4.6); o.sq += .95 * cos(s * 13) * e; o.drops += .74 * exp(-s * 3); o.lid *= s < .3 ? .02 : sm(.3, .48, s); o.spin += 22 * exp(-s * 2.2); o.glow += .7 * e; o.wide += .55 * bell((s - .34) / .7); o.roll += .16 * sin(s * 9) * e; }],
     // He settles out of the ring of light: a soft wobble, eyes open, and the light around him tips over into his ring.
-    wake: [1.5, (o, k, s) => { const e = exp(-s * 4.4); o.sq += .5 * sin(s * 12.5) * e; o.lid *= s < .2 ? .02 : sm(.2, .4, s); o.spin += 20 * exp(-s * 1.9); o.glow += .8 * e; o.wide += .5 * bell((s - .26) / .7); o.y += .1 * bell(s / .55); o.roll += .1 * sin(s * 8) * e; }],
+    wake: [1.5, (o, k, s) => { const e = exp(-s * 4.2); o.sq += .34 * sin(s * 10.5) * e; o.lid *= s < .2 ? .02 : sm(.2, .4, s); o.spin += 20 * exp(-s * 1.9); o.glow += .8 * e; o.wide += .5 * bell((s - .26) / .7); o.y += .1 * bell(s / .55); o.roll += .1 * sin(s * 8) * e; }],
     ringSpin: [1.9, (o, k) => { o.spin += 15 * bell(k); o.y += .06 * bell(k); o.ex = sin(k * 14) * .8; }],
     orbitGaze: [2.8, (o, k, s, r) => { o.ex = cos(r.spin * 2); o.ey = -sin(r.spin * 2) * .5; o.spin += 3; }],
     flare: [1.3, (o, k) => { o.fx += 1.5 * bell(k); o.glow += 1.3 * bell(k); o.sq += -.28 * bell(k); o.wide += .6 * bell(k); }],
