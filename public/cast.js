@@ -2,7 +2,7 @@
 (() => {
   const IDS = ['o', 'claude', 'chatgpt', 'grok'];
   const FRAG = `precision highp float;
-uniform vec4 vp;uniform mat3 R;uniform vec2 pos,gaze,lid;const vec2 mouth=vec2(0.);const float happy=0.,dizzy=0.,tilt=0.;uniform vec3 lc;
+uniform vec4 vp;uniform mat3 R;uniform vec2 pos,gaze,lid;const float tilt=0.;uniform vec3 am[4],mt[3];
 uniform float t,ia,ib,m,sq,scl,wide,fx,spin,drops,ring,day,px,glow;uniform vec4 lobe[3];uniform vec3 drop[4],wob,star;uniform mat3 Q;
 float smin(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
 mat2 r2(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
@@ -29,53 +29,75 @@ void pal(float id,out vec3 A,out vec3 B,out vec3 C,out vec3 F){
 float box(vec2 p,vec2 b,float r,float s){p=abs(p)-b+r;return smoothstep(s,-s,length(max(p,0.))+min(max(p.x,p.y),0.)-r);}
 vec3 env(vec3 d){vec3 c=mix(vec3(.02,.02,.05),mix(vec3(.2,.21,.32),vec3(.62,.64,.72),day),smoothstep(-.5,1.,d.y));
  float z=max(d.z+.35,.12);vec2 k=d.xy/z;c+=2.6*box(k-vec2(-.6,1.18),vec2(.46,.3),.12,.05);c+=1.2*vec3(.85,.9,1.)*box(k-vec2(1.35,.25),vec2(.13,.85),.1,.12);
- c+=(lc*.9+.08)*smoothstep(.1,-1.,d.y);return c;}
+ vec3 a=am[0]*smoothstep(.25,-1.,d.x)*(1.-.45*abs(d.y))+am[1]*smoothstep(-.25,1.,d.x)*(1.-.45*abs(d.y))+am[2]*smoothstep(.2,1.,d.y)*.55+am[3]*smoothstep(.15,-1.,d.y)*1.15;
+ float sw=.5+.5*sin(d.y*6.5+d.x*1.6+t*.9+.8*sin(d.x*3.-t*.5));c+=a*(.62+.55*sw*sw)*mix(1.05,.72,day)+.05*smoothstep(.1,-1.,d.y); // the swells behind him slide across the shine
+ vec3 q0=d-vec3(-.62,-.70,-.36),q1=d-vec3(0.,-.93,-.36),q2=d-vec3(.62,-.70,-.36);c+=(mt[0]*exp(-dot(q0,q0)*7.)+mt[1]*exp(-dot(q1,q1)*7.)+mt[2]*exp(-dot(q2,q2)*7.))*.85; // the small ones below him, wrapped around his lower edge
+ return c;}
+vec3 soak(vec3 n){return am[0]*max(0.,.25-n.x)+am[1]*max(0.,.25+n.x)+am[2]*max(0.,n.y)*.5+am[3]*max(0.,.2-n.y)*1.1;}
 float eye(vec2 p,float s,float id,float l){
  vec2 z=id<.5?vec2(.052,.118):id<1.5?vec2(.072,.106):id<2.5?vec2(.08,.084):vec2(.06,.112);
- if(id>2.5)p=r2(-s*.17)*p; if(dizzy>.5){float a=atan(p.y,p.x),r=length(p);return max(abs(sin(a*.5+r*40.-t*9.*s))*.03-.012,r-.108);}
- if(happy>.5){vec2 q=p+vec2(0.,.045);return max(abs(length(q)-.088)-.027,-q.y);}
+ if(id>2.5)p=r2(-s*.17)*p;
  z*=1.+vec2(.1,.24)*wide;z.y=max(z.y*l,.013);float r=min(z.x,z.y);vec2 b=abs(p)-z+r;return length(max(b,0.))+min(max(b.x,b.y),0.)-r;}
+vec3 rcol(vec3 q,float lit){float an=atan(q.z,q.x);vec3 ir=.6+.4*cos(an*2.+t*.7+vec3(0.,2.1,4.2));vec3 rc=mix(mix(vec3(.95),ir,.4),mix(vec3(.13,.13,.2),ir*.45,.35),day);return rc*(.35+.75*lit)*(.55+.6*pow(.5+.5*sin(an-spin*2.),3.));}
 void main(){
  vec2 u=((gl_FragCoord.xy-vp.xy)/vp.zw*2.-1.)*1.3;vec3 ro=vec3(u*.86,3.),rd=normalize(vec3(u*.05,-1.));
- float s=1.45,mn=9.,ms=3.,mb=9.;vec2 h=vec2(9.);float hit=0.;
+ float s=1.45,mn=9.,ms=3.,mb=9.,rn=9.,rs=3.;vec2 h=vec2(9.);float hit=0.;
  float far=scl*(ring>.02?1.1:.84+.3*max(fx,0.)+.55*drops)*(1.+.7*abs(sq)+.4*m*(1.-m));
  if(length(u*.86+rd.xy*3.-pos)>far){h=map(ro+rd*3.);mb=h.y;}
- else for(int i=0;i<52;i++){h=map(ro+rd*s);mb=min(mb,h.y);if(h.x<mn){mn=h.x;ms=s;}if(h.x<.0022){hit=1.;break;}s+=h.x*.86;if(s>4.6)break;}
+ else for(int i=0;i<52;i++){h=map(ro+rd*s);mb=min(mb,h.y);if(h.x<h.y&&h.x<rn){rn=h.x;rs=s;}if(h.x<mn){mn=h.x;ms=s;}if(h.x<.0022){hit=1.;break;}s+=max(h.x*.86,.006);if(s>4.6)break;}
  float w=4.*m*(1.-m);vec3 A,B,C,F,A2,B2,C2,F2;pal(ia,A,B,C,F);
  float cov=hit>.5?1.:smoothstep(px*1.6,0.,mn);vec3 o=vec3(0.);float al=0.;
  float dg=9.;
  if(hit>.5){s+=h.x;h=map(ro+rd*s);s+=h.x;}
- vec3 P=ro+rd*(hit>.5?s:ms),L=loc(P);
- if(m>0.){pal(ib,A2,B2,C2,F2);float k=smoothstep(.3,.56,m+.13*sin(L.y*4.+t*3.)*w+.1*sin(L.x*6.-t*4.)*w);A=mix(A,A2,k);B=mix(B,B2,k);C=mix(C,C2,k);F=mix(F,F2,k);}
+ vec3 P=ro+rd*(hit>.5?s:ms),L=loc(P),fL=L;vec2 gz=gaze,ld=lid;float met=ia<.5?1.:0.,id=m<.5?ia:ib,op=1.-w*1.1,pxl=px,gk=1.;
+ /*mix*/if(m>0.){pal(ib,A2,B2,C2,F2);float k=smoothstep(.3,.56,m+.13*sin(L.y*4.+t*3.)*w+.1*sin(L.x*6.-t*4.)*w);A=mix(A,A2,k);B=mix(B,B2,k);C=mix(C,C2,k);F=mix(F,F2,k);met=mix(met,ib<.5?1.:0.,k);}/*xim*/
  if(cov>0.){
   vec2 e=vec2(.0035+px*.4,0.);vec2 z=vec2(1.,-1.);vec3 n=normalize(z.xyy*map(P+z.xyy*e.x).x+z.yyx*map(P+z.yyx*e.x).x+z.yxy*map(P+z.yxy*e.x).x+z.xxx*map(P+z.xxx*e.x).x);
-  float nv=clamp(dot(n,-rd),0.,1.),fr=.045+.955*pow(1.-nv,5.);vec3 rf=reflect(rd,n);bool isR=halo(L)<body(L);
+  float nv=clamp(dot(n,-rd),0.,1.),fr=.045+.955*pow(1.-nv,5.);vec3 rf=reflect(rd,n);bool isR=/*isr*/halo(L)<body(L)/*rsi*/;
   float lit=.5+.5*dot(n,normalize(vec3(-.5,.75,.55)));
-  if(isR){vec3 q=rp(L);float an=atan(q.z,q.x);vec3 ir=.6+.4*cos(an*2.+t*.7+vec3(0.,2.1,4.2));vec3 rc=mix(mix(vec3(.95),ir,.4),mix(vec3(.13,.13,.2),ir*.45,.35),day);o=rc*(.35+.75*lit)*(.55+.6*pow(.5+.5*sin(an-spin*2.),3.))+env(rf)*.35;}
+  if(isR)o=rcol(rp(L),lit)+min(env(rf),vec3(.62))*(.16+.24*nv);
   else{
-   vec3 q=L-n*R*.0+.0;q=L*(1.-.16*nv);float f=1.5*q.x+1.2*sin(2.9*q.y+t*.45+ia*2.)+.9*sin(2.6*q.z-t*.4)+.8*sin(3.3*q.y-2.4*q.x+t*.3);
-   float sw=.5+.5*sin(f*2.3+.6*sin(q.y*6.-t*.5));vec3 c=mix(A,B,.12+.88*smoothstep(.12,.95,sw*.72+lit*.4));c+=C*pow(sw,6.)*(m<.5&&ia<.5?.62:.4)*(.3+lit);
+   vec3 q=L*(1.-.16*nv);float f=1.5*q.x+1.2*sin(2.9*q.y+t*.45+ia*2.)+.9*sin(2.6*q.z-t*.4)+.8*sin(3.3*q.y-2.4*q.x+t*.3);
+   float sw=.5+.5*sin(f*2.3+.6*sin(q.y*6.-t*.5));vec3 c=mix(A,B,.12+.88*smoothstep(.12,.95,sw*.72+lit*.4));c+=C*pow(sw,6.)*mix(.4,.62,met)*(.3+lit);
    c*=.34+.92*lit*lit+.12;c+=B*pow(1.-nv,1.6)*.5*(.4+.6*lit)+F*pow(1.-nv,3.)*.6;c+=C*glow*.25;
-   vec3 dr=normalize(L+vec3(0.,.02,0.));vec2 fc=vec2(atan(dr.x,dr.z),asin(clamp(dr.y,-1.,1.)))*.56;float ex=.172;float front=smoothstep(-.05,.25,L.z);
-   vec2 fp=fc-vec2(gaze.x*.13,.035+gaze.y*.1);float id=m<.5?ia:ib;float dark=id<.5?1.:0.;
-   float pit=smoothstep(.4,.1,length(fp*vec2(.85,1.15)))*front;c=mix(c,dark>.5?vec3(.74,.77,.88)*(.5+.55*lit):A*1.25+B*.1,pit*(dark>.5?.72:.62)*(1.-w));
-   float sh=clamp(1.05-lit*1.15,0.,1.);vec2 cell=fract(r2(.785)*fc*46.)-.5;float dot_=smoothstep(.42*sh+.1,.42*sh-.1,length(cell))*smoothstep(.02,.008,px);c+=dot_*sh*(dark>.5?vec3(-.035,-.033,-.012):mix(B,C,.4)*.1);
-   c+=env(rf)*fr*1.05+env(rf)*(dark>.5?.34*(1.-w):.1);vec3 hv=normalize(normalize(vec3(-.55,.8,.7))-rd);c+=pow(max(dot(n,hv),0.),90.)*.9*(1.-pit*.7);
-   float op=1.-w*1.1;if(op>.05){
-    float ch=(smoothstep(.09,.02,length((fp-vec2(ex+.085,-.1))*vec2(.8,1.2)))+smoothstep(.09,.02,length((fp+vec2(ex+.085,.1))*vec2(.8,1.2))))*happy*front;c=mix(c,F,ch*.4);
-    float El=eye(fp+vec2(ex,0.),-1.,id,lid.x*op),Er=eye(fp-vec2(ex,0.),1.,id,lid.y*op),E=min(El,Er),aa=.004+px*.62;
+   vec3 sk=soak(n);c+=mix(B*.55+.10,vec3(.42),met)*sk*mix(.62,.34,day)*(.35+.65*(1.-nv)); // the color of the room, soaked in where each side faces it
+   vec3 dr=normalize(fL+vec3(0.,.02,0.));vec2 fc=vec2(atan(dr.x,dr.z),asin(clamp(dr.y,-1.,1.)))*.56;float ex=.172;float front=smoothstep(-.05,.25,fL.z);
+   vec2 fp=fc-vec2(gz.x*.13,.035+gz.y*.1);op=clamp(op,0.,1.);
+   float pit=smoothstep(.4,.1,length(fp*vec2(.85,1.15)))*front;c=mix(c,mix(A*1.25+B*.1,vec3(.74,.77,.88)*(.5+.55*lit),met),pit*mix(.62,.72,met)*op);
+   float sh=clamp(1.05-lit*1.15,0.,1.);vec2 cell=fract(r2(.785)*fc*46.)-.5;float dot_=smoothstep(.42*sh+.1,.42*sh-.1,length(cell))*smoothstep(.02,.008,pxl);c+=dot_*sh*mix(mix(B,C,.4)*.1,vec3(-.035,-.033,-.012),met);
+   vec3 ev=env(rf);c+=ev*fr*1.12+ev*mix(.15,.36,met)*(1.-.45*w)*(1.-.55*pit*op);vec3 hv=normalize(normalize(vec3(-.55,.8,.7))-rd);c+=pow(max(dot(n,hv),0.),90.)*.9*(1.-pit*.7);
+   c*=1.-.20*smoothstep(-.35,-1.,n.y)*(1.-.5*day); // his own shade, underneath
+   if(op>.05){
+    float El=eye(fp+vec2(ex,0.),-1.,id,ld.x*op),Er=eye(fp-vec2(ex,0.),1.,id,ld.y*op),E=min(El,Er),aa=.004+pxl*.62;
     vec3 ec=vec3(.035,.035,.075);
-    if(dark<.5)c+=C*exp(-max(E,0.)*26.)*.2*front*(.6+.4*glow);
+    c+=C*exp(-max(E,0.)*26.)*.2*front*(.6+.4*glow)*(1.-met);
     c=mix(c,ec,smoothstep(aa,-aa,E)*front*op);
-    if(happy<.5&&dizzy<.5){vec2 hl=vec2(-.012,.045*min(lid.x,1.));float c1=min(length(fp+vec2(ex,0.)-hl),length(fp-vec2(ex,0.)-hl));c+=smoothstep(.02,.012,c1)*front*step(.45,lid.x)*.95;}
-    float mo=mouth.x,sm=mouth.y;if(mo+abs(sm)>.04){vec2 q2=fp+vec2(0.,.165);float M;if(mo>.06){vec2 r=vec2(.036+.03*sm+.018*mo,.012+.062*mo);q2.y+=.012*sm;M=(length(q2/r)-1.)*min(r.x,r.y);}else{q2.y-=.05*sign(sm);M=max(abs(length(q2)-.064)-.011,q2.y*sign(sm)+.018);}
-     vec3 mc=dark>.5?vec3(.05,.05,.1):mix(A*.35,ec,mo>.06?0.:1.);c=mix(c,mc,smoothstep(aa,-aa,M)*front*op*smoothstep(.04,.14,mo+abs(sm)));}}
+    vec2 hl=vec2(-.012,.045*min(ld.x,1.));float c1=min(length(fp+vec2(ex,0.)-hl),length(fp-vec2(ex,0.)-hl));c+=smoothstep(.034,.007,c1)*1.1*front*step(.45,ld.x)*.95*op;}
+   if(ring>.05){float ra=smoothstep(px*1.5,px*.1,rn);if(ra>.01)c=mix(c,rcol(rp(loc(ro+rd*rs)),.8)+.12,ra);} // a clean edge where the ring passes in front
    o=c;}
   o=o/(1.+max(max(o.r,max(o.g,o.b))-1.,0.)*.55);al=cov;}
- float g=exp(-max(mb,0.)*(day>.5?10.:7.5))*(.36+.3*glow)*(ia<.5&&m<.5?.55:1.)*(1.-al);vec3 gc=mix(B,F,.25);o=o*al+gc*g*(day>.5?.75:1.);float oa=al+(1.-al)*g*(day>.5?.75:.5);
+ float g=exp(-max(mb,0.)*(day>.5?10.:7.5)*gk)*(.36+.3*glow)*(ia<.5&&m<.5?.55:1.)*(1.-al);vec3 gc=mix(B,F,.25);o=o*al+gc*g*(day>.5?.75:1.);float oa=al+(1.-al)*g*(day>.5?.75:.5);
  if(ring>.05){vec3 c=star;vec2 v=abs(u*.86+rd.xy*3.-pos-c.xy);bool beh=c.z<0.&&al>.5&&P.z>c.z;
   if(!beh){float st=sqrt(v.x)+sqrt(v.y),sv=smoothstep(.36,.27,st)*ring;vec3 sc=mix(vec3(1.),.6+.4*cos(t*.9+vec3(0.,2.1,4.2)),.55);if(day>.5)sc*=.72;o=mix(o,sc,sv);oa=max(oa,sv);float gg=exp(-length(v)*15.)*.55*ring*(1.-day*.6);o+=sc*gg;oa=max(oa,min(1.,oa+gg*.5));}}
  vec2 ev=abs((gl_FragCoord.xy-vp.xy)/vp.zw*2.-1.);float ed=smoothstep(1.,.88,max(ev.x,ev.y));gl_FragColor=vec4(o,clamp(oa,0.,1.))*ed;}`;
+  // The trade. The same characters and the same light, plus up to three small ones that are liquid while they travel:
+  // they melt out of him, stretch along their path, and melt into him. One scene, so the joins are real.
+  const swapIn = (src, a, b, to) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw Error('shader hook ' + a); return src.slice(0, i) + to + src.slice(j + b.length); };
+  const TRADE = [['uniform mat3 Q;\n', '', `uniform mat3 Q;uniform vec4 ta[3],tb[3],bd[4],hitp;uniform vec3 tc[3];\n`],
+    ['vec2 map(vec3 w){', '}', `vec3 tl(vec3 w,vec4 a,vec4 b){vec3 d=w-vec3(a.xy,0.);float s=sqrt(b.z),x=dot(d.xy,b.xy)/b.z,y=dot(d.xy,vec2(-b.y,b.x))*s;d.xy=b.xy*x+vec2(-b.y,b.x)*y;d.z*=s;return d/a.z;}
+float tsd(vec3 w,vec4 a,vec4 b,vec3 c){if(a.z<.01)return 9.;float l=length(w-vec3(a.xy,0.)),far=a.z*.95*max(b.z,1.2);if(l>far+.4)return l-far;vec3 q=tl(w,a,b);float d=shp(c.x,q);if(a.w>0.)d=mix(d,length(q)-.56,a.w);return d*a.z*.84;}
+float hal2(vec3 p,float g){p=rp(p);float r=.95*(.25+.75*g);vec2 q=vec2(length(p.xz)-r,p.y);return length(q*vec2(.42,1.))-.02*g;}
+vec2 map(vec3 w){vec3 p=loc(w);float a=body(p)*scl,b=halo(p)*scl;for(int j=0;j<3;j++){a=smin(a,tsd(w,ta[j],tb[j],tc[j]),max(tc[j].y,.001));if(tc[j].z>.02&&ta[j].z>.01)b=min(b,hal2(tl(w,ta[j],tb[j]),tc[j].z)*ta[j].z);}
+ for(int i=0;i<4;i++)if(bd[i].z>.008)a=smin(a,length(w-vec3(bd[i].xy,0.))-bd[i].z,.11);return vec2(min(a,b),a);}`],
+    ['if(length(u*.86+rd.xy*3.-pos)>far)', '', `vec2 wp=u*.86+rd.xy*3.;bool nil=length(wp-pos)>far;for(int j=0;j<3;j++)if(ta[j].z>.01&&length(wp-ta[j].xy)<ta[j].z*1.12*max(tb[j].z,1.2)+.12)nil=false;for(int i=0;i<4;i++)if(bd[i].z>.008&&length(wp-bd[i].xy)<bd[i].z+.14)nil=false;\n if(nil)`],
+    ['/*mix*/', '/*xim*/', `float d0=max(body(L)*scl,0.),dj[3],dm=d0;for(int j=0;j<3;j++){dj[j]=9.;if(ta[j].z<.01)continue;dj[j]=tsd(P,ta[j],tb[j],tc[j]);for(int i=0;i<4;i++)if(bd[i].z>.008&&abs(bd[i].w-float(j))<.5)dj[j]=min(dj[j],length(P-vec3(bd[i].xy,0.))-bd[i].z);dj[j]=max(dj[j],0.);dm=min(dm,dj[j]);}
+ float wh=exp((dm-d0)*24.);if(m>0.||hitp.z>0.){pal(ib,A2,B2,C2,F2);float r=length(P.xy-hitp.xy)+.055*sin(P.x*9.+t*6.)+.045*sin(P.y*11.-t*7.+P.z*5.),k=smoothstep(.09,-.09,r-hitp.z);A=mix(A,A2,k);B=mix(B,B2,k);C=mix(C,C2,k);F=mix(F,F2,k);met=mix(met,ib<.5?1.:0.,k);}
+ float ws=wh,best=wh;A*=wh;B*=wh;C*=wh;F*=wh;met*=wh;L*=wh;for(int j=0;j<3;j++){if(ta[j].z<.01)continue;float wj=exp((dm-dj[j])*24.);if(wj<.002)continue;gk+=(1./ta[j].z-1.)*wj;vec3 q=tl(P,ta[j],tb[j]);pal(tc[j].x,A2,B2,C2,F2);A+=A2*wj;B+=B2*wj;C+=C2*wj;F+=F2*wj;met+=(tc[j].x<.5?1.:0.)*wj;L+=q*wj;ws+=wj;
+  if(wj>best){best=wj;fL=q;gz=tb[j].xy*min(1.,(tb[j].z-1.)*3.)*.8;ld=vec2(tb[j].w);id=tc[j].x;op=smoothstep(.5,.95,wj)*step(.02,tb[j].w);pxl=px/ta[j].z;}}
+ ws=max(ws,1e-4);gk=1.+(gk-1.)/ws;A/=ws;B/=ws;C/=ws;F/=ws;met/=ws;L/=ws;`],
+    ['/*isr*/', '/*rsi*/', 'map(P).x<map(P).y-1e-5'],
+    ['o=rcol(rp(L),lit)', '', 'o=rcol(rp(fL),lit)'],
+    [' vec2 ev=abs((gl_FragCoord', '*ed;}', ' gl_FragColor=vec4(o,clamp(oa,0.,1.));}']].reduce((x, [a, b, to]) => swapIn(x, a, b || a, to), FRAG);
 
   /* ---------- acting ---------- */
   const { sin, cos, PI, abs, min, max, exp, random } = Math, sm = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, bell = (x) => sin(PI * min(1, max(0, x))), pickOne = (a) => a[Math.floor(random() * a.length)];
@@ -127,7 +149,7 @@ void main(){
 
   class Spring { constructor(v, k, d) { this.v = v; this.k = k; this.d = d; this.s = 0; } to(x, dt) { const n = Math.ceil(dt / .008), h = dt / n; for (let i = 0; i < n; i++) { this.s += ((x - this.v) * this.k - this.s * this.d) * h; this.v += this.s * h; } return this.v; } }
   const S = (v = 0, k = 170, d = 17) => new Spring(v, k, d);
-  let env = { day: false, light: [.4, .3, .9], level: 0, calm: false, gaze: [0, 0], touch: -9, busy: 0, dirty: true };
+  let env = { day: false, am: [.34, .30, .62, .30, .34, .66, .30, .30, .40, .42, .32, .78], mt: [0, 0, 0, 0, 0, 0, 0, 0, 0], level: 0, calm: false, gaze: [0, 0], touch: -9, busy: 0, dirty: true };
   class Rig {
     constructor(bot) { this.bot = bot; this.to = null; this.m = 0; this.t = random() * 50; this.spin = random() * 6; this.mood = 'idle'; this.clips = []; this.next = .8 + random() * 5; this.blink = 1 + random() * 3; this.bt = 9; this.g = [0, 0]; this.gt = 1; this.pokes = []; this.drag = null; this.idle = 0; this.sp = { x: S(0, 210, 15), y: S(0, 210, 15), sq: S(0, 420, 15), yaw: S(0, 78, 13), pitch: S(0, 82, 13), roll: S(0, 120, 12.5), ex: S(0, 150, 21), ey: S(0, 150, 21), lidL: S(1, 700, 46), lidR: S(1, 700, 46), wide: S(0, 260, 22), mouth: S(0, 500, 34), smile: S(0, 200, 22), fx: S(0, 160, 15), drops: S(0, 120, 16), glow: S(0, 120, 18), tilt: S(0, 130, 13), ring: S(bot === 'o' ? 1 : 0, 130, 15), scale: S(1, 220, 18) }; }
     play(name, over = true) { if (!CLIPS[name]) return; if (over) this.clips = []; this.clips.push({ name, s: 0 }); this.idle = 0; }
@@ -150,8 +172,8 @@ void main(){
       for (const c of this.clips) { c.s += dt; const [d, f] = CLIPS[c.name]; f(o, min(1, c.s / d), c.s, this); } this.clips = this.clips.filter((c) => c.s < CLIPS[c.name][0]);
       this.blink -= dt; if (this.blink <= 0) { this.blink = random() < .2 ? .28 : 1.6 + random() * 3.6; this.bt = 0; } this.bt += dt; if (this.bt < .13 && M !== 'sleep') o.lid *= .03;
       if (this.drag) { o.x += this.drag[0]; o.y += this.drag[1]; const l = Math.hypot(...this.drag); o.roll -= this.drag[0] * .7; o.sq -= min(.5, l * .55); o.wide += .7; }
-      if (this.to) { this.mk += dt / (env.calm ? .3 : this.queue ? .3 : .74); const k = min(1, this.mk); this.m = sm(.05, .9, k); const w = 4 * this.m * (1 - this.m); o.sq += k < .2 ? .75 * bell(k / .4) : -.45 * w; o.turn += sm(.05, .95, k) * 2 * PI; o.drops += w * .85; o.spin += 24 * bell(k); o.glow += w * 1.4; o.scale *= 1 - .14 * w; this.ringTo = this.bot === 'o' ? 1 - sm(.05, .5, k) : this.to === 'o' ? sm(.55, 1, k) : 0; if (k >= 1) { this.bot = this.to; this.to = null; this.m = 0; o.turn = 0; const d = this.done, q = this.queue, me = this.bot; this.done = this.queue = null; if (q && q !== me) this.morph(q); else { this.play('arrive'); setTimeout(() => { if (this.mood === 'idle' && this.bot === me && !this.to) this.play(INTRO[me]); }, 1000); } d && d(); } }
-      else { this.soft = max(0, (this.soft || 0) - dt); this.ringTo = this.bot === 'o' && this.soft < .72 ? 1 : 0; }
+      const T = this.tr && !this.tr.many ? this.tr : null; if (T) T.pose(o, this); else if (this.to) { this.mk += dt / (env.calm ? .3 : this.queue ? .3 : .74); const k = min(1, this.mk); this.m = sm(.05, .9, k); const w = 4 * this.m * (1 - this.m); o.sq += k < .2 ? .75 * bell(k / .4) : -.45 * w; o.turn += sm(.05, .95, k) * 2 * PI; o.drops += w * .85; o.spin += 24 * bell(k); o.glow += w * 1.4; o.scale *= 1 - .14 * w; this.ringTo = this.bot === 'o' ? 1 - sm(.05, .5, k) : this.to === 'o' ? sm(.55, 1, k) : 0; if (k >= 1) { this.bot = this.to; this.to = null; this.m = 0; o.turn = 0; const d = this.done, q = this.queue, me = this.bot; this.done = this.queue = null; if (q && q !== me) this.morph(q); else { this.play('arrive'); setTimeout(() => { if (this.mood === 'idle' && this.bot === me && !this.to) this.play(INTRO[me]); }, 1000); } d && d(); } }
+      else { this.soft = max(0, (this.soft || 0) - dt); this.ringTo = this.bot === 'o' && this.soft < .72 ? 1 : 0; } if (T) T.ring(this);
       if (o.happy) { o.lid *= .5; o.wide += .55; o.ey = min(1, o.ey + .25); } // joy: the eyes squash up
       const p = this.sp;
       // weight: the body leans into sideways motion and stretches along fast vertical motion
@@ -164,7 +186,7 @@ void main(){
       const p = this.sp, i = (x) => IDS.indexOf(x), yaw = p.yaw.v + (this.turn || 0), roll = p.roll.v + (this.flip || 0), cy = cos(yaw), sy = sin(yaw), cx = cos(p.pitch.v), sx = sin(p.pitch.v), cz = cos(roll), sz = sin(roll);
       // R = Rz * Rx * Ry, column major
       const R = [cz * cy - sz * sx * sy, sz * cy + cz * sx * sy, -cx * sy, -sz * cx, cz * cx, sx, cz * sy + sz * sx * cy, sz * sy - cz * sx * cy, cx * cy]; g.uniformMatrix3fv(U.R, false, R);
-      g.uniform4f(U.vp, ...vp); g.uniform2f(U.pos, p.x.v, p.y.v); g.uniform2f(U.gaze, max(-1.1, min(1.1, p.ex.v)), max(-1.1, min(1.1, p.ey.v))); g.uniform2f(U.lid, max(0, p.lidL.v), max(0, p.lidR.v)); g.uniform3f(U.lc, ...env.light);
+      g.uniform4f(U.vp, ...vp); g.uniform2f(U.pos, p.x.v, p.y.v); g.uniform2f(U.gaze, max(-1.1, min(1.1, p.ex.v)), max(-1.1, min(1.1, p.ey.v))); g.uniform2f(U.lid, max(0, p.lidL.v), max(0, p.lidR.v)); g.uniform3fv(U.am, env.am); g.uniform3fv(U.mt, env.mt);
       const f = { t: this.t % 1000, ia: i(this.bot), ib: i(this.to || this.bot), m: this.m, sq: p.sq.v, scl: max(.05, p.scale.v) * (1 + (small ? .24 : .14) * (1 - min(1, max(0, p.ring.v))) + (small ? .08 : 0)), wide: max(0, p.wide.v), fx: max(-.2, min(1.8, p.fx.v)), spin: this.spin % (PI * 200), drops: max(0, p.drops.v), ring: max(0, min(1.1, p.ring.v)), day: env.day ? 1 : 0, px: 2.24 / vp[2], glow: max(0, p.glow.v) };
       for (const k in f) g.uniform1f(U[k], f[k]);
       const T = f.t, A = [], D = [], r1 = -.4 + .1 * sin(T * .62), r2 = -.32 + .07 * sin(T * .47 + 1), ca = cos(r1), sa = sin(r1), cb = cos(r2), sb = sin(r2);
@@ -205,7 +227,8 @@ void main(){
   const FACES = { giggle: 'laugh', cheer: 'laugh', dance: 'happy', startle: 'wide', dizzy: 'wide', shake: 'squint', sad: 'sad', stretch: 'yawn', melt: 'squint', tilt: 'wide', peek: 'wide', peekL: 'wide', droop: 'sleepy', nod: 'plain' };
   const roll = (el, f, x) => { if (env.calm || !el.animate) return null; const F = FILMS[f]; return el.animate(F.frames, { duration: F.ms, easing: 'linear', ...x }); };
   const SOLO = { o: ['tilt', 'nod', 'stretch', 'peek'], claude: ['stretch', 'melt', 'giggle', 'tilt', 'nod'], chatgpt: ['melt', 'boing', 'tilt', 'dance'], grok: ['peekL', 'tilt', 'spin', 'shake'] };
-  const pups = new Set(), pupOf = new WeakMap(), PARTS = '<i class="pl"><i class="mv"><i class="ac"><i class="skin"></i><i class="fc"><b class="ey l"></b><b class="ey r"></b></i></i></i><u class="prop"></u></i>';
+  const GLOW = { o: [.62, .62, .80], claude: [1, .46, .12], chatgpt: [.08, .82, .74], grok: [.42, .38, 1] };
+  const pups = new Set(), pupOf = new WeakMap(), PARTS = '<i class="pl"><i class="mv"><i class="ac"><i class="skin"><i class="lt a"></i><i class="lt b"></i><i class="lt c"></i><i class="lt d"></i></i><i class="fc"><b class="ey l"></b><b class="ey r"></b></i></i></i><u class="prop"></u></i>';
   class Pup {
     constructor(c) { this.c = c; this.bot = ''; this.mood = ''; this.q = []; this.left = 0; c.innerHTML = PARTS; const f = (x) => c.querySelector(x); this.pl = f('.pl'); this.prop = f('.prop'); this.job = ''; this.mv = f('.mv'); this.ac = f('.ac'); this.bd = f('.skin'); this.fc = f('.fc'); this.l = f('.l'); this.r = f('.r'); this.lid = [1, 1]; this.wide = 0; this.tl = 0; this.gz = [0, 0]; this.pace = .8 + random() * .5; this.mv.style.animationDelay = -(random() * 6).toFixed(2) + 's'; this.bd.style.animationDelay = -(random() * 9).toFixed(2) + 's'; }
     // eyes lead, the body follows a touch later
@@ -245,9 +268,14 @@ void main(){
       }
     }
     near() { return !!this.c.closest('.team,#bar,#who,.dec'); }
+    // Light from the left, the right, the big one above and the glow below, laid on through masks baked from his own 3D shape.
+    wear(k) {
+      const S = window.Light?.sense; if (!S || !this.bot) return; const n = performance.now(); if (!this.at || n - this.seenAt > 700) { const b = this.c.getBoundingClientRect(); this.at = [b.x + b.width / 2, b.y + b.height / 2, b.width / 2]; this.seenAt = n; this.lts ||= [...this.bd.children]; } const [x, y, w] = this.at, to = [...S(x - w * 1.3, y), ...S(x + w * 1.3, y), ...(GLOW[star?.dataset.bot] || GLOW.o).map((v) => v * .75), ...S(x, y + w * 1.6)];
+      this.am ||= to; const e = env.day ? .5 : .85; for (let i = 0; i < 12; i++) this.am[i] += (to[i] - this.am[i]) * k; this.lts.forEach((el, i) => { const [r, g, b] = this.am.slice(i * 3, i * 3 + 3), m = max(r, g, b, .001), c = `rgba(${[r, g, b].map((v) => Math.round(255 * (.12 + .88 * v / m))).join()},${(min(1, m) * e).toFixed(2)})`; if (el._c !== c) el.style.backgroundColor = el._c = c; });
+    }
     on() { const h = this.host ||= this.c.closest('.v,.tray,#deck,#sheet,#isleP') || root; return h === root || h.classList.contains('on'); }
     act(name, face) { const f = FILMS[name] ? name : AS[name] || 'boing', ms = FILMS[f].ms; roll(this.ac, f); this.do([() => this.look(face || FACES[name] || 'happy'), ms * .8], [() => { this.wide = this.tl = 0; this.lids(.06); }, 90], [() => this.lids(1), 300]); }
-    sync() { const d = this.c.dataset, b = IDS.includes(d.bot) ? d.bot : 'o', m = d.mood || 'idle', j = m === 'work' ? d.job || 'gear' : ''; if (j !== this.job) { this.job = j; this.mv.dataset.j = j; this.q = []; const svg = j && window.JOBS?.[j]; this.prop.innerHTML = svg || ''; this.prop.className = 'prop' + (svg ? ' in' : ''); } if (b !== this.bot) { const was = this.bot; this.bot = b; if (was && d.liquid && this.on()) { roll(this.ac, 'swap'); setTimeout(() => { this.mv.dataset.b = b; this.eyes(); this.do([() => this.look('happy'), 700], [() => this.look('plain'), 200]); }, 140); } else { this.mv.dataset.b = b; this.eyes(); } } if (m !== this.mood) { const first = !this.mood; this.mood = this.mv.dataset.m = m; this.look('plain'); this.do(); if (!first && this.on()) { if (m === 'done') this.act('cheer'); else if (m === 'wait') roll(this.ac, 'hop'); else if (m === 'listen') roll(this.ac, 'nod'); } } }
+    sync() { const d = this.c.dataset, b = IDS.includes(d.bot) ? d.bot : 'o', m = d.mood || 'idle', j = m === 'work' ? d.job || 'gear' : ''; if (j !== this.job) { this.job = j; this.mv.dataset.j = j; this.q = []; const svg = j && window.JOBS?.[j]; this.prop.innerHTML = svg || ''; this.prop.className = 'prop' + (svg ? ' in' : ''); } if (b !== this.bot) { const was = this.bot; this.bot = b; if (was && d.liquid && !this.quiet && this.on()) { roll(this.ac, 'swap'); setTimeout(() => { this.mv.dataset.b = b; this.eyes(); this.do([() => this.look('happy'), 700], [() => this.look('plain'), 200]); }, 140); } else { this.mv.dataset.b = b; this.eyes(); } } if (m !== this.mood) { const first = !this.mood; this.mood = this.mv.dataset.m = m; this.look('plain'); this.do(); if (!first && this.on()) { if (m === 'done') this.act('cheer'); else if (m === 'wait') roll(this.ac, 'hop'); else if (m === 'listen') roll(this.ac, 'nod'); } } }
   }
   // The three on the home screen notice each other, and the big one.
   let nextSkit = 5000; const team = () => [...pups].filter((p) => p.c.isConnected && p.c.closest('.team') && p.on()), later = (ms, f) => setTimeout(f, ms), free = (t) => t.length > 1 && t.every((p) => p.mood === 'idle' || p.mood === 'sleep');
@@ -261,11 +289,15 @@ void main(){
     (t) => pickOne(t).act(pickOne(['stretch', 'melt', 'peek', 'dance']))
   ]; let lastSkit;
   const skits = (dt) => { nextSkit -= dt; if (nextSkit > 0) return; nextSkit = 5200 + random() * 5200; if (env.calm || flying || env.now - env.touch < 2.5) return; const t = team(); if (!free(t)) return; const f = pickOne(SKITS.filter((x) => x !== lastSkit)); (lastSkit = f)(t); };
-  let lastPup = 0; const flip = () => { const n = performance.now(), dt = min(200, n - lastPup); lastPup = n; if (document.hidden) return; for (const p of pups) { if (!p.c.isConnected) { pups.delete(p); continue; } if (!p.on()) continue; p.left -= dt; if (p.left <= 0) p.next(); } if (n - lastSk > 250) { skits(n - lastSk); lastSk = n; } }; let lastSk = 0;
+  let lastPup = 0; const flip = () => { const n = performance.now(), dt = min(200, n - lastPup); lastPup = n; if (document.hidden) return; for (const p of pups) { if (!p.c.isConnected) { pups.delete(p); continue; } if (!p.on()) continue; p.left -= dt; if (p.left <= 0) p.next(); } if (n - lastSk > 250) { skits(n - lastSk); lastSk = n; } if (n - lastWear > 110) { lastWear = n; if (!env.calm || !worn) for (const p of team()) { p.wear(.3); worn = true; } } }; let lastWear = 0, worn = false; let lastSk = 0;
 
   /* ---------- the star: one live 3D character, drawn straight onto the screen ---------- */
   const rigs = new WeakMap(), rig = (c) => { let r = rigs.get(c); if (!r) { const b = IDS.includes(c.dataset.bot) ? c.dataset.bot : 'o'; rigs.set(c, r = new Rig(b)); r.t = REST.t; r.spin = REST.spin; r.next = 4; r.gt = .8; c._bot = b; } return r; };
   const follow = (c, r) => { const b = c.dataset.bot, m = c.dataset.mood || 'idle'; if (c._bot !== b) { if (r.bot !== b || r.to) { if (full && c.dataset.liquid) r.morph(b); else { r.bot = b; r.to = null; r.m = 0; r.sp.ring.v = b === 'o' ? 1 : 0; r.play('arrive'); } } c._bot = b; } if (m !== r.mood) r.setMood(m); };
+  let boxAt = null, boxSeen = 0; const bask = (dt, now) => {
+    const S = window.Light?.sense; if (!S || !star) return; if (!boxAt || now - boxSeen > 600) { const b = star.getBoundingClientRect(); boxAt = [b.x + b.width / 2, b.y + b.height / 2, b.width / 2]; boxSeen = now; env.home = !!star.closest('.stage'); } const [x, y, w] = boxAt, to = [...S(x - w, y + w * .1), ...S(x + w, y + w * .1), ...S(x, y - w), ...S(x, y + w * 1.05)], k = 1 - exp(-dt * 5); for (let i = 0; i < 12; i++) env.am[i] += (to[i] - env.am[i]) * k;
+    const t = env.home ? team() : [], e = 1 - exp(-dt * 6), on = !root.classList.contains('boot') && !trade?.many; for (let i = 0; i < 3; i++) { const g = on && t[i] ? GLOW[t[i].bot] : null; for (let j = 0; j < 3; j++) env.mt[i * 3 + j] += ((g ? g[j] : 0) - env.mt[i * 3 + j]) * e; }
+  };
   let gl, cv, star = null, starHost = null, lean = null, full = null, job = null, last = 0, live = false, N = 0, lost = false;
   const make = (src) => { const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, src]]) { const h = gl.createShader(k); gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h); } gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p); return { p, at: performance.now(), ext: gl.getExtension('KHR_parallel_shader_compile') }; };
   const done = (j) => { if (j.ext ? !gl.getProgramParameter(j.p, j.ext.COMPLETION_STATUS_KHR) : performance.now() - j.at < 40) return null; if (!gl.getProgramParameter(j.p, gl.LINK_STATUS)) { console.warn('character shader', gl.getProgramInfoLog(j.p)); return false; } const U = {}; for (let i = 0, n = gl.getProgramParameter(j.p, gl.ACTIVE_UNIFORMS); i < n; i++) { const q = gl.getActiveUniform(j.p, i).name; U[q.replace('[0]', '')] = gl.getUniformLocation(j.p, q); } return { p: j.p, U }; };
@@ -284,19 +316,85 @@ vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(
     requestAnimationFrame(tick); const raw = (now - last) / 1000, dt = min(.05, raw || .016); last = now; env.now = now / 1000; if (!gl || lost) return;
     if (job && !(job.kind === 'full' && flying)) { const r = done(job); if (r !== null) { if (r) { if (job.kind === 'lean') lean = r; else full = r; gl.useProgram(r.p); gl.viewport(0, 0, 1, 1); rig0().uniforms(gl, r.U, [0, 0, 1, 1], false); gl.drawArrays(gl.TRIANGLES, 0, 3); } job = null; } return; }
     if (!full && !job && booted && !flying && now - rested > 1500) { job = { kind: 'full', ...make(FRAG) }; return; }
-    if (!star || flying || hushed || document.hidden || !(starHost ||= star.closest('.v,#gate')).matches('.on,#gate')) return; const r = rig(star); follow(star, r); const P = full || (r.bot === 'o' && !r.to ? lean : null); if (!P) return solo(false);
-    pace(raw, now);
-    r.step(env.calm ? dt * .25 : dt); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.useProgram(P.p); gl.viewport(0, 0, N, N); gl.clear(gl.COLOR_BUFFER_BIT); r.uniforms(gl, P.U, [0, 0, N, N], false); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!star || flying || hushed || document.hidden || !(starHost ||= star.closest('.v,#gate')).matches('.on,#gate')) { if (trade && star) endTrade(); return; }
+    if (!tv && !job && gl && (full || (lean && window.Portal?.on && now > 1500))) prepare(); else if (tj) ready(); const r = rig(star); if (held && !stepBy) return; if (!trade) follow(star, r); const P = full || (r.bot === 'o' && !r.to ? lean : null); if (!P) return solo(false);
+    if (!held) pace(raw, now); const dt2 = held ? stepBy : dt; stepBy = 0; bask(dt2, now); if (trade && carry(r, dt2)) return;
+    r.step(env.calm ? dt2 * .25 : dt2); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.useProgram(P.p); gl.viewport(0, 0, N, N); gl.clear(gl.COLOR_BUFFER_BIT); r.uniforms(gl, P.U, [0, 0, N, N], false); gl.drawArrays(gl.TRIANGLES, 0, 3);
     shine(); solo(true); if (falling) { const d = falling; falling = null; requestAnimationFrame(() => d.remove()); }
   }
+  /* ---------- the trade: one of the small ones and the big one change places ---------- */
+  // Its own canvas, laid over the big one and the row beneath, in the same measurements as his, so the hand over is to the pixel.
+  let tv = null, tg = null, tj = null, tp_ = null, trade = null, held = false, stepBy = 0, away = false; const UNIT = 2.626;
+  function prepare() {
+    tv = document.createElement('canvas'); tv.className = 'tradeCv'; tv.dataset.own = 1; tv.setAttribute('aria-hidden', 'true'); tv.width = tv.height = 2; tg = tv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false }); if (!tg) return; const g = tg;
+    const setup = () => { tp_ = null; g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0); g.clearColor(0, 0, 0, 0); const p = g.createProgram(); for (const [k, s] of [[g.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'], [g.FRAGMENT_SHADER, TRADE]]) { const h = g.createShader(k); g.shaderSource(h, s); g.compileShader(h); g.attachShader(p, h); } g.bindAttribLocation(p, 0, 'a'); g.linkProgram(p); tj = { p, at: performance.now(), ext: g.getExtension('KHR_parallel_shader_compile') }; };
+    tv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); tp_ = null; endTrade(); }); tv.addEventListener('webglcontextrestored', setup); setup();
+  }
+  function ready() { const g = tg, j = tj; if (g.isContextLost()) return; if (j.ext ? !g.getProgramParameter(j.p, j.ext.COMPLETION_STATUS_KHR) : performance.now() - j.at < 60) return; tj = null; if (!g.getProgramParameter(j.p, g.LINK_STATUS)) { console.warn('trade shader', g.getProgramInfoLog(j.p)); return; } const U = {}; for (let i = 0, n = g.getProgramParameter(j.p, g.ACTIVE_UNIFORMS); i < n; i++) { const q = g.getActiveUniform(j.p, i).name; U[q.replace('[0]', '')] = g.getUniformLocation(j.p, q); } g.useProgram(j.p); rig0().uniforms(g, U, [0, 0, 1, 1], false); g.viewport(0, 0, 1, 1); g.drawArrays(g.TRIANGLES, 0, 3); tp_ = U; }
+  const bez = (P, u) => { const v = 1 - u; return [0, 1].map((i) => v * v * v * P[0][i] + 3 * v * v * u * P[1][i] + 3 * v * u * u * P[2][i] + u * u * u * P[3][i]); }, cl = (x) => min(1, max(0, x));
+  // Everything is measured from the middle of his box, in the units he is drawn in, whatever way the box is drifting at that moment.
+  class Trade {
+    constructor(r, list, many) {
+      const box = star.closest('.heroBox'), pull = star.closest('.pull'), b = box.getBoundingClientRect(), m = new DOMMatrix(getComputedStyle(box).transform); Object.assign(this, { r, many, box, s: 0, rate: 1, W: box.offsetWidth, C: [b.x + b.width / 2 - m.e, b.y + b.height / 2 - m.f] });
+      this.T = list.map((x) => ({ ...x, size: x.p.c.offsetWidth / this.W * (x.id === 'o' ? 1.08 : 1.32), done: false })); const low = max(...this.T.map((x) => { const q = x.p.c.getBoundingClientRect(); return q.bottom; })), st = box.parentElement.getBoundingClientRect(), wide = min(st.width, 560);
+      this.fit = [-wide / 2, -this.W * .62, wide, this.W * .62 + low - this.C[1] + 26]; const d = min(2, devicePixelRatio || 1) * [.62, .8, 1, 1][level]; this.q = d; Object.assign(tv.style, { left: this.W / 2 + this.fit[0] + 'px', top: this.W / 2 + this.fit[1] + 'px', width: this.fit[2] + 'px', height: this.fit[3] + 'px' }); tv.width = Math.round(this.fit[2] * d); tv.height = Math.round(this.fit[3] * d);
+      if (tv.parentNode !== pull) pull.append(tv); box.classList.add('trading'); this.safe = setTimeout(() => { this.s = 99; }, 3200);
+      for (const x of this.T) { x.p.pl.getAnimations?.().forEach((a) => a.cancel()); x.at = this.spot(x.p); if (x.way > 0) x.p.pl.style.opacity = 0; }
+    }
+    spot(p) { const q = p.mv.getBoundingClientRect(), m = new DOMMatrix(getComputedStyle(this.box).transform), x = q.x + q.width / 2 - this.C[0] - m.e, y = q.y + q.height / 2 - this.C[1] - m.f, l = m.a * m.d - m.b * m.c || 1; return [(m.d * x - m.c * y) / l * UNIT / this.W, -(m.a * y - m.b * x) / l * UNIT / this.W]; }
+    // where one of them is at a given moment, how far along, and how big
+    path(x, s) { const u = cl((s - x.t0) / (x.t1 - x.t0)), e = x.way < 0 ? u * u * (1.9 - .9 * u) : u * (.55 + .45 * u); return [...bez(x.P(), e), u]; }
+    pose(o, r) {
+      const s = this.s, inn = this.T[0], [dx, dy] = inn.at, l = Math.hypot(dx, dy) || 1, k = 1 - sm(HIT - .02, HIT + .1, s); // he sees it coming, braces, and shuts his eyes
+      o.ex = dx / l * k; o.ey = max(-1, dy / l * 1.1) * k; o.yaw += dx * .22 * k; o.pitch += .16 * k; o.wide += .9 * bell(s / HIT); o.sq += .26 * sm(.10, HIT, s) * k; r.m = sm(HIT + .02, HIT + .36, s); o.lid = s < HIT + .22 ? 1 - sm(HIT - .07, HIT, s) : sm(HIT + .30, HIT + .40, s); o.lidR = 1; o.glow += .9 * bell((s - HIT) / .5); o.drops = 0; o.spin += 8 * bell(s / .9);
+      if (!this.hit && s >= HIT) { this.hit = true; const p = r.sp, f = env.calm ? 0 : 1; p.y.s += 3.4 * f; p.x.s -= Math.sign(this.side) * 1.9 * f; p.sq.s -= 9 * f; p.roll.s += this.side * 3 * f; window.Light?.ripple(this.C[0], this.C[1] + this.W * .1, r.to, .55); }
+    }
+    ring(r) { r.ringTo = r.bot === 'o' ? 1 - sm(.02, HIT - .06, this.s) : r.to === 'o' ? sm(HIT + .26, HIT + .42, this.s) : 0; }
+    frame(U, r) {
+      const g = tg, s = this.s, ta = new Float32Array(12), tb = new Float32Array(12), tc = new Float32Array(9), bd = new Float32Array(16); let nb = 0;
+      this.T.forEach((x, i) => {
+        tb.set([0, 1, 1, 1], i * 4); tc.set([IDS.indexOf(x.id), .001, 0], i * 3); if (x.done || (x.way > 0 && s < x.t0)) return; if (x.way > 0) x.at = this.spot(x.p); const a = this.path(x, s), b = this.path(x, s - .012), u = a[2], vx = (a[0] - b[0]) / .012, vy = (a[1] - b[1]) / .012, v = Math.hypot(vx, vy);
+        let size = x.size, round, lid, melt, g_ = 0; const st = 1 + min(.62, v * .085) * (x.way < 0 ? sm(0, .12, u) : 1 - sm(.93, 1, u) * .5);
+        if (x.way < 0) { const gone = sm(x.t1, x.t1 + .16, s); if (gone >= 1) { x.done = true; return; } size *= (1 + .18 * bell(u)) * (1 - gone * .7); round = sm(.04, .34, u) * .9; lid = 1 - sm(.80, 1, u); melt = .30 * sm(.5, 1, u); if (x.id === 'o') g_ = 1 - sm(0, .3, u); }
+        else { size *= mix(.62, 1, sm(0, .55, u)); round = 1 - sm(.55, .92, u); lid = sm(.42, .62, u); melt = .36 * (1 - sm(.34, .62, u)) + .001; if (x.id === 'o') g_ = sm(.80, 1, u); }
+        const d = v > .05 ? [vx / v, vy / v] : [0, 1]; ta.set([a[0], a[1], size, round], i * 4); tb.set([d[0], d[1], st, lid], i * 4); tc.set([IDS.indexOf(x.id), melt, g_], i * 3);
+        for (const [lag, rad] of this.many ? [[.075, .2]] : [[.06, .26], [.1, .16]]) { if (nb > 3) break; const q = this.path(x, s - lag), on = sm(.10, .3, q[2]) * (x.way > 0 ? 1 - sm(.80, .97, u) : 1 - sm(x.t1 + .02, x.t1 + .12, s)); if (on > .02) bd.set([q[0], q[1], size * rad * on, i], nb * 4); nb++; }
+      });
+      const k = this.q, w = this.W * k, X = -this.fit[0] * k - w / 2, Y = tv.height - (-this.fit[1] * k + w / 2); g.viewport(0, 0, tv.width, tv.height); g.clear(g.COLOR_BUFFER_BIT); r.uniforms(g, U, [X, Y, w, w], false);
+      g.uniform4fv(U.ta, ta); g.uniform4fv(U.tb, tb); g.uniform4fv(U.bd, bd); g.uniform3fv(U.tc, tc); const e = this.many ? null : this.entry; g.uniform4f(U.hitp, e ? r.sp.x.v + e[0] : 0, e ? r.sp.y.v + e[1] : 0, this.many ? 0 : 2.5 * sm(HIT - .03, HIT + .34, s), 0); g.drawArrays(g.TRIANGLES, 0, 3);
+    }
+  }
+  const HIT = .34, mix = (a, b, k) => a + (b - a) * k;
+  function carry(r, dt) {
+    const T = trade; if (!tp_ || tg.isContextLost()) { endTrade(); return false; } if (!T.many && star.dataset.bot !== T.B) T.rate = 2.4; T.s += dt * T.rate; r.step(dt);
+    for (const x of T.T) if (x.way > 0 && !x.done && T.s >= x.t1) { x.done = true; arrive(x.p); }
+    if (T.s >= T.end && T.T.every((x) => x.done)) { endTrade(); return false; }
+    T.frame(tp_, r); if (!away) { away = true; tv.style.opacity = 1; cv.style.opacity = 0; star.style.opacity = 0; } return true;
+  }
+  const arrive = (p) => { p.quiet = false; p.pl.style.opacity = ''; if (!p.c.isConnected) return; p.act('boing', 'happy'); const b = p.c.getBoundingClientRect(); window.Light?.ripple(b.x + b.width / 2, b.y + b.height / 2, p.bot, .4); };
+  function endTrade(only) {
+    const T = trade; if (!T || (only && only !== T)) return; trade = null; clearTimeout(T.safe); const r = T.r; r.tr = null; for (const x of T.T) if (x.way > 0 && !x.done) { x.done = true; arrive(x.p); } for (const x of T.T) { x.p.quiet = false; x.p.pl.style.opacity = ''; }
+    if (!T.many) { r.bot = T.B; r.to = null; r.m = 0; r.ringTo = T.B === 'o' ? 1 : 0; const me = T.B; setTimeout(() => { if (r.mood === 'idle' && r.bot === me && !r.to && !r.tr && !r.clips.length) r.play(INTRO[me]); }, 700); }
+    away = false; if (tv) tv.style.opacity = 0; T.box.classList.remove('trading'); if (cv && live && gl && !lost) { cv.style.opacity = 1; star.style.opacity = 0; } else if (star) { solo(false); star.style.opacity = live ? 0 : 1; }
+  }
+  // Called just before the row changes hands, while everyone is still where they were.
+  function swapFor(c) {
+    const B = c.dataset.bot; if (trade || !tp_ || !full || !live || !cv || lost || flying || env.calm || !c.dataset.liquid || !c.closest('.stage')) return; const r = rig(c), A = r.bot; if (A === B || r.to) return; const t = team(), from = t.find((p) => p.bot === B), to = t.find((p) => p.c.dataset.bot === A); if (!from || !to) return;
+    t.forEach((p) => { p.quiet = true; }); const T = trade = new Trade(r, [{ p: from, id: B, way: -1, t0: .03, t1: HIT }, { p: to, id: A, way: 1, t0: HIT - .02, t1: HIT + .46 }]), [i, o] = T.T; T.A = A; T.B = B; T.end = HIT + .46; i.at = [...i.at]; const side = T.side = abs(i.at[0]) > .15 ? Math.sign(i.at[0]) : random() < .5 ? 1 : -1; T.entry = [side * .60, -.50];
+    i.P = () => { const p = r.sp, h = [p.x.v + side * .24, p.y.v - .30]; return [i.at, [i.at[0] + side * .34, i.at[1] + .55], [side * 1.02, -.62], h]; }; const same = from === to; o.P = () => { const p = r.sp, d = o.at; return [[p.x.v - side * .12, p.y.v - .10], [p.x.v - side * (same ? 2.1 : 1.15), p.y.v + (same ? .10 : -.10)], same ? [d[0] - side * 1.5, d[1] + .62] : [d[0] - side * .52, d[1] + 1.05], d]; };
+    r.clips = []; r.to = B; r.m = 0; r.tr = T; c._bot = B; from.pl.style.opacity = 0; const was = t.find((p) => p.bot === 'o'), now = t.find((p) => p.c.dataset.bot === 'o'); // when O was sitting in the row, he hops along to the free place
+    if (was && now && was !== now && A !== 'o' && B !== 'o') { const a = was.c.getBoundingClientRect(), b = now.c.getBoundingClientRect(), dx = a.x - b.x, F = film(30, 560, (k) => { const e = sm(0, 1, k); return `translate(${fx2(dx * (1 - e))}px,${fx2(-46 * bell(k))}px) rotate(${fx2(Math.sign(-dx) * 20 * sin(k * PI * 2) * (1 - k))}deg)`; }); from.pl.style.opacity = ''; now.pl.animate(F.frames, { duration: F.ms, delay: 170, easing: 'linear', fill: 'backwards' }); setTimeout(() => now.act('boing'), 700); }
+  }
+  // Home from the front door: the three melt out of him and drop into their places.
+  function pour(c) { if (!tp_ || trade || flying || env.calm || lost || !cv || star !== c || !c.closest('.stage')) return false; const t = team(); if (t.length !== 3) return false; const r = rig(c), T = trade = new Trade(r, t.map((p, i) => ({ p, id: p.bot, way: 1, t0: .02 + [0, .09, .18][i], t1: .56 + [0, .09, .18][i] })), true); r.tr = T; T.end = .75; T.T.forEach((x, i) => { const k = [-1, .001, 1][i]; x.P = () => { const p = r.sp, d = x.at; return [[p.x.v + k * .12, p.y.v - .10], [p.x.v + k * .95, p.y.v - (k > .5 || k < -.5 ? .02 : .75)], [d[0] + k * .16, d[1] + .85], d]; }; }); return true; }
   const STEPS = [340, 430, 540, 640]; let level = 2, seen = [], wait = 0, tried = false;
   const pace = (raw, now) => { if (raw > .15 || now < wait) { seen.length = 0; return; } seen.push(raw); if (seen.length < 50) return; const a = seen.sort((x, y) => x - y), mid = a[25], high = a[44]; seen = []; wait = now + 1200; const to = high < .0185 ? level + 1 : mid > .0205 && !tried ? level - 1 : level; if (to > 3 || to < 0 || to === level) return; if (to > level) { if (climbed > 1) return; climbed++; } else if (level === 1) tried = true; level = to; size(); }; let climbed = 0;
   let r0; const rig0 = () => r0 ||= new Rig('o');
   const size = () => { if (!star || !cv) return; star._px = star.offsetWidth || 260; const d = min(3, devicePixelRatio || 1), n = Math.round(min(STEPS[level], star._px * d)), m = Math.round(min(820, star._px * d)); if (n !== N) { N = n; canvasFor(); } if (m !== M) { M = m; cv.width = cv.height = m; } };
   // Called after every screen update: hands new puppets their face before the frame is shown, and moves the live character to whichever big spot is open.
   function scan() {
-    let best = null; for (const c of root.querySelectorAll('[data-bot]')) { if (c.dataset.toy) { const h = c.closest('.v'); if (!h || h.classList.contains('on')) best = c; still(c); } else { let p = pupOf.get(c); if (!p) { pupOf.set(c, p = new Pup(c)); pups.add(p); } p.sync(); } }
-    if (best && best !== star) { if (star) star.style.opacity = 1; star = best; starHost = null; live = false; if (cv) { cv.style.opacity = 0; star.after(cv); size(); } }
+    if (star?.isConnected) { if (star.dataset.bot !== (rigs.get(star)?.bot || star.dataset.bot)) swapFor(star); } let best = null; for (const c of root.querySelectorAll('[data-bot]')) { if (c.dataset.toy) { const h = c.closest('.v'); if (!h || h.classList.contains('on')) best = c; still(c); } else { let p = pupOf.get(c); if (!p) { pupOf.set(c, p = new Pup(c)); pups.add(p); } p.sync(); } }
+    if (best && best !== star) { if (trade) endTrade(); if (star) star.style.opacity = 1; star = best; starHost = null; live = false; if (cv) { cv.style.opacity = 0; star.after(cv); size(); } }
   }
   const still = (c) => { const k = c.dataset.bot + '-' + theme(); if (c._still === k) return; const s = sheet(k); if (!s.ok) { s.wait.then(() => s.ok && c.dataset.bot + '-' + theme() === k && still(c)); return; } c._still = k; c.width = c.height = 640; c.getContext('2d').drawImage(s.im, 0, 0); };
   // The entrance. O curves in from far away, sweeps past close, and drops into place. The compositor flies a still of him, and the live one takes over in the same pose as he lands.
@@ -342,7 +440,7 @@ vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(
     if (env.calm || !box.animate) { end(); onLand?.(); return; } const a = box.animate(FLY.frames, { duration: FLY.ms, easing: 'linear' }); a.onfinish = a.oncancel = end; setTimeout(() => onLand?.(), 1360);
   }
   // The other three spring out of the big one and land in their places.
-  function burst(c) { if (env.calm) return; const b = c.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; team().forEach((p, i) => { const q = p.c.getBoundingClientRect(), dx = x - q.x - q.width / 2, dy = y - q.y - q.height / 2, F = film(40, 900, (k, s) => { const v = spring(s, 9, .62), w = spring(s, 8, .7); return `translate(${fx2(dx * (1 - v))}px,${fx2(dy * (1 - w) - 50 * bell(k / .5))}px) scale(${fx2(max(.05, .1 + .9 * v))})`; }); p.pl.animate(F.frames, { duration: F.ms, delay: i * 95, easing: 'linear', fill: 'backwards' }); setTimeout(() => p.act('boing'), 620 + i * 95); }); }
+  function burst(c) { if (env.calm || pour(c)) return; const b = c.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; team().forEach((p, i) => { const q = p.c.getBoundingClientRect(), dx = x - q.x - q.width / 2, dy = y - q.y - q.height / 2, F = film(40, 900, (k, s) => { const v = spring(s, 9, .62), w = spring(s, 8, .7); return `translate(${fx2(dx * (1 - v))}px,${fx2(dy * (1 - w) - 50 * bell(k / .5))}px) scale(${fx2(max(.05, .1 + .9 * v))})`; }); p.pl.animate(F.frames, { duration: F.ms, delay: i * 95, easing: 'linear', fill: 'backwards' }); setTimeout(() => p.act('boing'), 620 + i * 95); }); }
   // Pulling: any character stretches toward your finger, keeps an eye on it, and wobbles back when you let go.
   const taffy = (dx, dy, n) => { const l = Math.hypot(dx, dy), a = Math.atan2(dy, dx), k = Math.tanh(l / n * .75), m = n * .34 * k; return { a, k: .5 * k, x: cos(a) * m, y: sin(a) * m }; };
   const shape = (t, e = 1) => `translate(${fx2(t.x * e)}px,${fx2(t.y * e)}px) rotate(${fx2(t.a)}rad) scale(${fx2(1 + t.k * e)},${fx2(1 - t.k * .46 * e)}) rotate(${fx2(-t.a)}rad)`;
@@ -363,7 +461,7 @@ vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(
     letGo(H.el, H.t); swallow = performance.now(); if (H.p) H.p.do([() => H.p.look(H.t.k > .3 ? 'laugh' : 'happy'), 900], ...H.p.blink()); else if (live) { rig(star).play(H.t.k > .32 ? 'giggle' : 'arrive'); window.Light?.ripple(e.clientX, e.clientY); }
   }
   function start(el) {
-    root = el; const st = document.createElement('style'), art = (n) => (window.ART || {})[n] || n + '.webp'; st.textContent = `.day .skin{background-image:url(${art('bodies-day')})}.night .skin{background-image:url(${art('bodies-night')})}`; document.head.append(st); sheet('bodies-' + theme()); sheet('o-' + theme()); setInterval(flip, 40);
+    root = el; const st = document.createElement('style'), art = (n) => (window.ART || {})[n] || n + '.webp'; st.textContent = `.day .skin{background-image:url(${art('bodies-day')})}.night .skin{background-image:url(${art('bodies-night')})}.team{--rim:url(${art('rims')})}`; document.head.append(st); sheet('bodies-' + theme()); sheet('o-' + theme()); setInterval(flip, 40);
     cv = document.createElement('canvas'); cv.className = 'star'; cv.dataset.own = 1; cv.setAttribute('aria-hidden', 'true'); gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     if (gl) { cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; solo(false); }); cv.addEventListener('webglcontextrestored', () => { lost = false; build(); }); build(); } else cv = null;
     requestAnimationFrame(tick); setTimeout(() => { booted = true; }, 6000); addEventListener('resize', size); const spot = (e) => { look(e); if (!hold?.t) for (const p of pups) if (p.near() && p.on()) p.notice(e.clientX, e.clientY); };
@@ -383,5 +481,5 @@ vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(
     let n = 0; for (const p of pups) { if (n > 5 || !p.c.isConnected || !p.on() || !p.c.closest('.v.on') || !(p.mood === 'idle' || p.mood === 'sleep')) continue; const [dx, dy, l] = near(p.c); if (l > V * 1.3) continue; n++; if (p.mood === 'idle') later(random() * 160, () => p.do([() => p.gaze(max(-1, min(1, -dx / 150)), max(-1, min(1, dy / 150)), 260 + random() * 160), 1100])); later(l / V * 1000 + 60, () => p.act(force > .8 ? 'boing' : 'nod')); }
   }
   const toy = (c, onTap) => { c._tap = onTap; };
-  window.Cast = { wave, pod, hush: (x) => { hushed = x; }, start, toy, rig, env, IDS, scan, play, poke, typing, burst, clips: Object.keys(CLIPS), _live: () => live, _full: () => !!full, _test: { Rig, FRAG, LEAN, env, CLIPS, CELL, REST, IDS } };
+  window.Cast = { wave, pod, hush: (x) => { hushed = x; }, start, toy, rig, env, IDS, scan, play, poke, typing, burst, clips: Object.keys(CLIPS), _live: () => live, _full: () => !!full, _trade: () => !!tp_, _test: { TRADE, hold: (x) => { held = x; stepBy = 0; }, step: (x) => { stepBy = x; }, busy: () => !!trade, Rig, FRAG, LEAN, env, CLIPS, CELL, REST, IDS } };
 })();
