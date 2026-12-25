@@ -556,20 +556,23 @@ function door(need, info) {
     const known = D.ready; if (known) { U.tray = ''; if (U.call) endCall(); document.activeElement?.blur?.(); } Portal.open(); info = await letIn(need, { owner: D.owner, ...info }); let made = false;
     if (info.offer) { made = await newPin('Not now'); if (!made) await post('/pin/skip').catch(() => {}); }
     if (made) { await Portal.ask({ title: 'Successful', tone: 'ok', keep: true }); await Portal.ask({ title: `Come on in, ${info.owner || nameIs()}`, tone: 'ok' }); } else if (need) { Portal.ask({ kind: 'none', title: 'Welcome back', tone: 'ok' }); await new Promise((r) => setTimeout(r, 700)); }
-    if (known) { listen(); refresh(); if (U.room) loadRoom(U.room, true); await Portal.leave(U.view === 'now' && !U.sheet && !U.deck ? $('#hero') : null); } else await open_(true);
+    if (known) { listen(); refresh(); if (U.room) loadRoom(U.room, true); const home = U.view === 'now' && !U.sheet && !U.deck; if (home) clearStage(); await Portal.leave(home ? $('#hero') : null, home ? land : null); } else await open_(true);
   })().finally(() => { atDoor = null; });
 }
 // From Settings: a new PIN, no PIN, or just another look at the opening. The first two ask for the current PIN.
 function pinWork(what) {
   return atDoor ||= (async () => {
     Portal.open(); let shown = false; try { const ok = what === 'show' || !D.lock?.pin || await letIn('pin', { cancel: true }); if (ok && what === 'off') { await post('/pin/off'); await Portal.ask({ title: 'Your PIN is off', tone: 'ok' }); } else if (ok && what === 'show') { await Portal.ask({ title: `Come on in, ${nameIs()}`, tone: 'ok' }); shown = true; } else if (ok && await newPin('Cancel')) await Portal.ask({ title: 'Successful', tone: 'ok', keep: true }); } catch (x) { toast(x.message); }
-    if (shown) { U.sheet = null; go('now'); } listen(); await refresh(); await Portal.leave(shown ? $('#hero') : null);
+    listen(); await refresh(); if (shown) { U.sheet = null; U.who = 'o'; go('now'); clearStage(); } await Portal.leave(shown ? $('#hero') : null, shown ? land : null);
   })().finally(() => { atDoor = null; });
 }
+// The screen empties for his entrance, and fills again the moment he is in.
+function clearStage() { U.boot = true; Light.bloom(); paint(); }
+let bootT = 0; const land = () => { if (!U.boot) return; clearTimeout(bootT); U.boot = false; $('#ask').classList.add('wipe'); const h = $('#hero'), b = h.getBoundingClientRect(); Light.ripple(b.x + b.width / 2, b.y + b.height / 2); say(`${hour()}, ${D.owner || 'Ryan'}.`, 1900); paint(); Cast.burst(h); };
 async function open_(ring) {
   let s; try { s = await get('/state'); } catch (x) { if (x.locked) return; toast(x.message); await new Promise((ok) => setTimeout(ok, 3000)); return open_(ring); } Object.assign(D, sift(s), { ready: true }); if (!window.DEMO) post('/tz', { tz: Intl.DateTimeFormat().resolvedOptions().timeZone }).catch(() => {}); listen();
-  const h = location.hash.slice(1); U.boot = true; U.who = 'o'; Light.bloom(); paint(); const land = () => { if (!U.boot) return; U.boot = false; $('#ask').classList.add('wipe'); const h = $('#hero'), b = h.getBoundingClientRect(); Light.ripple(b.x + b.width / 2, b.y + b.height / 2); say(`${hour()}, ${D.owner || 'Ryan'}.`, 1900); paint(); Cast.burst(h); }; if (!ring) Cast.play($('#hero'), 'greet', land);
-  if (h.startsWith('room-')) { U.boot = false; openRoom(h.slice(5)); } else if (['flows', 'library', 'engines', 'apps', 'settings'].includes(h)) { U.boot = false; go(h); } else { if (h === 'morning') setTimeout(() => sheet('morning'), ring ? 4600 : 400); setTimeout(() => { if (U.boot) land(); }, 11000); }
+  const h = location.hash.slice(1); U.who = 'o'; clearStage();  if (!ring) Cast.play($('#hero'), 'greet', land);
+  if (h.startsWith('room-')) { U.boot = false; openRoom(h.slice(5)); } else if (['flows', 'library', 'engines', 'apps', 'settings'].includes(h)) { U.boot = false; go(h); } else { if (h === 'morning') setTimeout(() => sheet('morning'), ring ? 3400 : 400); bootT = setTimeout(land, 11000); }
   if (ring) await Portal.leave(U.boot ? $('#hero') : null, U.boot ? land : null);
 }
 let left = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { left = Date.now(); return; } if (left && Date.now() - left > 60000) Light.fresh(); if (left && Date.now() - left > 60000 && U.view === 'now' && !U.boot && !U.sheet && !U.deck && !U.call) { Light.bloom(); Light.fresh(); Cast.play($('#hero'), 'greet', () => { const b = $('#hero').getBoundingClientRect(); Light.ripple(b.x + b.width / 2, b.y + b.height / 2); quip(); }); } });
