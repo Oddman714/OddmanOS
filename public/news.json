@@ -1,5 +1,38 @@
 [
  {
+  "v": "1.18.0",
+  "date": "2026-12-27",
+  "items": [
+   {
+    "title": "Grok is a sun and a moon",
+    "notes": [
+     "Your Grok Bot is the sun and leads.",
+     "Grok is the moon. Tap it any time, even while the others are busy."
+    ],
+    "by": "claude",
+    "crew": "look",
+    "art": "sky"
+   },
+   {
+    "title": "Backdrops that breathe",
+    "notes": [
+     "Dots that swell like sound and light that flows like marble. Touch them."
+    ],
+    "by": "claude",
+    "crew": "look",
+    "art": "light"
+   },
+   {
+    "title": "An inspiration wall",
+    "notes": [
+     "Pin pictures you love under Ideas. The bots look there before they design."
+    ],
+    "by": "claude",
+    "crew": "links"
+   }
+  ]
+ },
+ {
   "v": "1.17.0",
   "date": "2026-12-27",
   "items": [
@@ -10,7 +43,8 @@
      "The other three swing out from behind him, and they trade places front to back."
     ],
     "by": "claude",
-    "crew": "look"
+    "crew": "look",
+    "art": "depth"
    },
    {
     "title": "The bots look after the place",

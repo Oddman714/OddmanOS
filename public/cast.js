@@ -1,6 +1,6 @@
 /* The cast: four living 3D characters drawn by one shader, each with its own body, moods and habits. */
 (() => {
-  const IDS = ['o', 'claude', 'chatgpt', 'grok'];
+  const IDS = ['o', 'claude', 'chatgpt', 'grok', 'moon']; // grok is the sun, his own Grok Bot. moon is the quick Grok that keeps it company.
   const FRAG = `precision highp float;
 uniform vec4 vp;uniform mat3 R;uniform vec2 pos,gaze,lid;const float tilt=0.;uniform vec3 am[4],mt[3];
 uniform float t,ia,ib,m,sq,scl,wide,fx,spin,drops,ring,day,px,glow;uniform vec4 lobe[3];uniform vec3 drop[4],wob,star;uniform mat3 Q;
@@ -11,7 +11,8 @@ float shp(float id,vec3 p){
  if(id<1.5){float up=smoothstep(-.2,1.,p.y),w=(.13*sin(wob.x+p.y*2.)+wob.y)*up*(1.+fx*.8);vec3 q=p;q.x-=w;q.z-=wob.z*up;
   float d=length(q-vec3(0.,-.14,0.))-.53;d=smin(d,length(q-vec3(.03,.33+.05*fx,0.))-.23,.34);return smin(d,length(q-vec3(.02,.6+.18*fx,0.))-.085,.36);}
  if(id<2.5){float d=9.;d=smin(length(p-lobe[0].xyz)-lobe[0].w,length(p-lobe[1].xyz)-lobe[1].w,.2);return smin(d,length(p-lobe[2].xyz)-lobe[2].w,.2);}
- vec3 q=abs(p)+1e-4;q=q*sqrt(q);float d=(pow(q.x+q.y+q.z,.66667)-.7)*.8;if(abs(fx)>.02)d+=fx*.012*sin(p.x*17.+t*9.)*sin(p.y*17.-t*7.);return d;}
+ float d;if(id<3.5){float l=length(p.xy),an=atan(p.y,p.x)+.10*sin(t*.55)+spin*.06,pe=cos(an*11.);pe=pe*.5+.5;pe=sqrt(pe+.04)-.2;float R=.545+(.075+.05*max(fx,0.))*pe*smoothstep(.12,.52,l);d=(length(vec3(p.xy*(.56/R),p.z*mix(1.12,1.55,smoothstep(.30,.60,l))))-.56)*.62;return d;}
+ vec2 c=vec2(-.355+.03*sin(t*.8),.10);float a=length(vec3(p.xy,p.z*1.16))-.60,b=.462-length(vec3(p.xy-c,p.z*.16));float h=clamp(.5+.5*(a-b)/.11,0.,1.);d=(mix(b,a,h)+.11*h*(1.-h))*.86;return d;}
 vec3 loc(vec3 p){p.xy-=pos;p/=scl;p=p*R;return p*vec3(1.-sq*.3,1.+sq*.42,1.-sq*.3);}
 float body(vec3 p){
  float d=m<=0.?shp(ia,p):m>=1.?shp(ib,p):mix(shp(ia,p),shp(ib,p),smoothstep(0.,1.,m)),w=4.*m*(1.-m);
@@ -25,7 +26,8 @@ void pal(float id,out vec3 A,out vec3 B,out vec3 C,out vec3 F){
  if(id<.5){A=vec3(.1,.11,.19);B=vec3(.52,.55,.7);C=vec3(1.);F=vec3(.72,.66,1.);}
  else if(id<1.5){A=vec3(.3,.05,.01);B=vec3(.97,.37,.07);C=vec3(1.,.8,.42);F=vec3(1.,.3,.26);}
  else if(id<2.5){A=vec3(0.,.13,.17);B=vec3(.02,.63,.62);C=vec3(.66,1.,.92);F=vec3(.25,.75,1.);}
- else{A=vec3(.07,.03,.32);B=vec3(.31,.27,1.);C=vec3(.76,.8,1.);F=vec3(.9,.4,1.);}}
+ else if(id<3.5){A=vec3(.60,.15,.01);B=vec3(1.,.60,.07);C=vec3(1.,.93,.50);F=vec3(1.,.50,.22);}
+ else{A=vec3(.13,.11,.42);B=vec3(.55,.55,1.);C=vec3(.96,.97,1.);F=vec3(.74,.52,1.);}}
 float box(vec2 p,vec2 b,float r,float s){p=abs(p)-b+r;return smoothstep(s,-s,length(max(p,0.))+min(max(p.x,p.y),0.)-r);}
 vec3 env(vec3 d){vec3 c=mix(vec3(.02,.02,.05),mix(vec3(.2,.21,.32),vec3(.62,.64,.72),day),smoothstep(-.5,1.,d.y));
  float z=max(d.z+.35,.12);vec2 k=d.xy/z;c+=2.6*box(k-vec2(-.6,1.18),vec2(.46,.3),.12,.05);c+=1.2*vec3(.85,.9,1.)*box(k-vec2(1.35,.25),vec2(.13,.85),.1,.12);
@@ -35,14 +37,13 @@ vec3 env(vec3 d){vec3 c=mix(vec3(.02,.02,.05),mix(vec3(.2,.21,.32),vec3(.62,.64,
  return c;}
 vec3 soak(vec3 n){return am[0]*max(0.,.25-n.x)+am[1]*max(0.,.25+n.x)+am[2]*max(0.,n.y)*.5+am[3]*max(0.,.2-n.y)*1.1;}
 float eye(vec2 p,float s,float id,float l){
- vec2 z=id<.5?vec2(.052,.118):id<1.5?vec2(.072,.106):id<2.5?vec2(.08,.084):vec2(.06,.112);
- if(id>2.5)p=r2(-s*.17)*p;
+ vec2 z=id<.5?vec2(.052,.118):id<1.5?vec2(.072,.106):id<2.5?vec2(.08,.084):id<3.5?vec2(.070,.108):vec2(.068,.112);
  z*=1.+vec2(.1,.24)*wide;z.y=max(z.y*l,.013);float r=min(z.x,z.y);vec2 b=abs(p)-z+r;return length(max(b,0.))+min(max(b.x,b.y),0.)-r;}
 vec3 rcol(vec3 q,float lit){float an=atan(q.z,q.x);vec3 ir=.6+.4*cos(an*2.+t*.7+vec3(0.,2.1,4.2));vec3 rc=mix(mix(vec3(.95),ir,.4),mix(vec3(.13,.13,.2),ir*.45,.35),day);return rc*(.35+.75*lit)*(.55+.6*pow(.5+.5*sin(an-spin*2.),3.));}
 void main(){
  vec2 u=((gl_FragCoord.xy-vp.xy)/vp.zw*2.-1.)*1.3;vec3 ro=vec3(u*.86,3.),rd=normalize(vec3(u*.05,-1.));
  float s=1.45,mn=9.,ms=3.,mb=9.,rn=9.,rs=3.;vec2 h=vec2(9.);float hit=0.;
- float far=scl*(ring>.02?1.1:.84+.3*max(fx,0.)+.55*drops)*(1.+.7*abs(sq)+.4*m*(1.-m));
+ float far=.22+scl*(ring>.02?1.1:.84+.3*max(fx,0.)+.55*drops)*(1.+.7*abs(sq)+.4*m*(1.-m));
  if(length(u*.86+rd.xy*3.-pos)>far){h=map(ro+rd*3.);mb=h.y;}
  else for(int i=0;i<52;i++){h=map(ro+rd*s);mb=min(mb,h.y);if(h.x<h.y&&h.x<rn){rn=h.x;rs=s;}if(h.x<mn){mn=h.x;ms=s;}if(h.x<.0022){hit=1.;break;}s+=max(h.x*.86,.006);if(s>4.6)break;}
  float w=4.*m*(1.-m);vec3 A,B,C,F,A2,B2,C2,F2;pal(ia,A,B,C,F);
@@ -61,7 +62,7 @@ void main(){
    float sw=.5+.5*sin(f*2.3+.6*sin(q.y*6.-t*.5));vec3 c=mix(A,B,.12+.88*smoothstep(.12,.95,sw*.72+lit*.4));c+=C*pow(sw,6.)*mix(.4,.62,met)*(.3+lit);
    c*=.34+.92*lit*lit+.12;c+=B*pow(1.-nv,1.6)*.5*(.4+.6*lit)+F*pow(1.-nv,3.)*.6;c+=C*glow*.25;
    vec3 sk=soak(n);c+=mix(B*.55+.10,vec3(.42),met)*sk*mix(.62,.34,day)*(.35+.65*(1.-nv)); // the color of the room, soaked in where each side faces it
-   vec3 dr=normalize(fL+vec3(0.,.02,0.));vec2 fc=vec2(atan(dr.x,dr.z),asin(clamp(dr.y,-1.,1.)))*.56;float ex=.172;float front=smoothstep(-.05,.25,fL.z);
+   bool mo=id>3.5;vec3 dr=normalize(fL+(mo?vec3(-.292,.01,.26):vec3(0.,.02,0.)));vec2 fc=vec2(atan(dr.x,dr.z),asin(clamp(dr.y,-1.,1.)))*(mo?.98:.56);if(id>2.5&&id<3.5)c=mix(c,c*vec3(1.02,.60,.34),smoothstep(.50,.06,length(fL.xy))*.75);float ex=.172;float front=smoothstep(-.05,.25,fL.z);
    vec2 fp=fc-vec2(gz.x*.13,.035+gz.y*.1);op=clamp(op,0.,1.);
    float pit=smoothstep(.4,.1,length(fp*vec2(.85,1.15)))*front;c=mix(c,mix(A*1.25+B*.1,vec3(.74,.77,.88)*(.5+.55*lit),met),pit*mix(.62,.72,met)*op);
    float sh=clamp(1.05-lit*1.15,0.,1.);vec2 cell=fract(r2(.785)*fc*46.)-.5;float dot_=smoothstep(.42*sh+.1,.42*sh-.1,length(cell))*smoothstep(.02,.008,pxl);c+=dot_*sh*mix(mix(B,C,.4)*.1,vec3(-.035,-.033,-.012),met);
@@ -76,7 +77,7 @@ void main(){
    if(ring>.05){float ra=smoothstep(px*1.5,px*.1,rn);if(ra>.01)c=mix(c,rcol(rp(loc(ro+rd*rs)),.8)+.12,ra);} // a clean edge where the ring passes in front
    o=c;}
   o=o/(1.+max(max(o.r,max(o.g,o.b))-1.,0.)*.55);al=cov;}
- float g=exp(-max(mb,0.)*(day>.5?10.:7.5)*gk)*(.36+.3*glow)*(ia<.5&&m<.5?.55:1.)*(1.-al);vec3 gc=mix(B,F,.25);o=o*al+gc*g*(day>.5?.75:1.);float oa=al+(1.-al)*g*(day>.5?.75:.5);
+ float g=exp(-max(mb,0.)*(day>.5?10.:7.5)*gk)*(.36+.3*glow)*(ia<.5&&m<.5?.55:1.)*(1.-al)*smoothstep(1.29,.98,max(abs(u.x),abs(u.y)))*smoothstep(1.34,1.,length(u));vec3 gc=mix(B,F,.25);o=o*al+gc*g*(day>.5?.75:1.);float oa=al+(1.-al)*g*(day>.5?.75:.5);
  if(ring>.05){vec3 c=star;vec2 v=abs(u*.86+rd.xy*3.-pos-c.xy);bool beh=c.z<0.&&al>.5&&P.z>c.z;
   if(!beh){float st=sqrt(v.x)+sqrt(v.y),sv=smoothstep(.36,.27,st)*ring;vec3 sc=mix(vec3(1.),.6+.4*cos(t*.9+vec3(0.,2.1,4.2)),.55);if(day>.5)sc*=.72;o=mix(o,sc,sv);oa=max(oa,sv);float gg=exp(-length(v)*15.)*.55*ring*(1.-day*.6);o+=sc*gg;oa=max(oa,min(1.,oa+gg*.5));}}
  vec2 ev=abs((gl_FragCoord.xy-vp.xy)/vp.zw*2.-1.);float ed=smoothstep(1.,.88,max(ev.x,ev.y));gl_FragColor=vec4(o,clamp(oa,0.,1.))*ed;}`;
@@ -143,9 +144,9 @@ vec2 map(vec3 w){vec3 p=loc(w);float a=body(p)*scl,b=halo(p)*scl;for(int j=0;j<3
     eyeRoll: [2, (o, k) => { const a = -PI / 2 + sm(.1, .9, k) * 2 * PI, b = bell(k); o.ex = cos(a) * b; o.ey = -sin(a) * b; o.roll += .1 * cos(a) * b; o.squint += .2; }],
     arrive: [1.25, (o, k, s) => { o.sq += .62 * cos(s * 14) * exp(-s * 4.2); o.glow += 1.2 * (1 - k); o.wide += .8 * (1 - k); }]
   };
-  const HABITS = { o: ['look', 'tiltHead', 'ringSpin', 'orbitGaze', 'eyeRoll', 'double', 'wink', 'yawn', 'peek', 'dance', 'fly', 'loop', 'melt'], claude: ['look', 'tiltHead', 'flare', 'sway', 'sneeze', 'double', 'wink', 'dance', 'yawn', 'fly', 'melt', 'shiver'], chatgpt: ['look', 'ripple', 'split', 'bubble', 'tiltHead', 'twirl', 'melt', 'peek', 'dance', 'loop', 'yawn'], grok: ['snap', 'jolt', 'flip', 'look', 'wink', 'twirl', 'double', 'loop', 'dance', 'fly', 'shiver'] };
-  const POKES = { o: ['boing', 'giggle', 'ringSpin', 'startle', 'twirl'], claude: ['boing', 'giggle', 'flare', 'startle', 'hop'], chatgpt: ['boing', 'split', 'giggle', 'ripple', 'startle'], grok: ['boing', 'flip', 'jolt', 'giggle', 'startle'] };
-  const INTRO = { o: 'ringSpin', claude: 'flare', chatgpt: 'ripple', grok: 'flip' };
+  const HABITS = { o: ['look', 'tiltHead', 'ringSpin', 'orbitGaze', 'eyeRoll', 'double', 'wink', 'yawn', 'peek', 'dance', 'fly', 'loop', 'melt'], claude: ['look', 'tiltHead', 'flare', 'sway', 'sneeze', 'double', 'wink', 'dance', 'yawn', 'fly', 'melt', 'shiver'], chatgpt: ['look', 'ripple', 'split', 'bubble', 'tiltHead', 'twirl', 'melt', 'peek', 'dance', 'loop', 'yawn'], grok: ['flare', 'look', 'wink', 'twirl', 'tiltHead', 'double', 'sway', 'dance', 'yawn', 'giggle'], moon: ['look', 'sway', 'wink', 'peek', 'tiltHead', 'yawn', 'melt', 'double', 'fly'] };
+  const POKES = { o: ['boing', 'giggle', 'ringSpin', 'startle', 'twirl'], claude: ['boing', 'giggle', 'flare', 'startle', 'hop'], chatgpt: ['boing', 'split', 'giggle', 'ripple', 'startle'], grok: ['boing', 'flare', 'twirl', 'giggle', 'hop'], moon: ['boing', 'sway', 'giggle', 'startle', 'flip'] };
+  const INTRO = { o: 'ringSpin', claude: 'flare', chatgpt: 'ripple', grok: 'flare', moon: 'sway' };
 
   class Spring { constructor(v, k, d) { this.v = v; this.k = k; this.d = d; this.s = 0; } to(x, dt) { const n = Math.ceil(dt / .008), h = dt / n; for (let i = 0; i < n; i++) { this.s += ((x - this.v) * this.k - this.s * this.d) * h; this.v += this.s * h; } return this.v; } }
   const S = (v = 0, k = 170, d = 17) => new Spring(v, k, d);
@@ -171,6 +172,7 @@ vec2 map(vec3 w){vec3 p=loc(w);float a=body(p)*scl,b=halo(p)*scl;for(int j=0;j<3
       if (o.ex === null) { this.gt -= dt; if (env.now - env.touch < 2.2) this.g = [this.g[0] + (env.gaze[0] - this.g[0]) * min(1, dt * 5), this.g[1] + (env.gaze[1] - this.g[1]) * min(1, dt * 5)]; else if (this.gt <= 0) { this.gt = .5 + random() * 1.9; if (random() < .4) this.blink = 0; this.g = random() < .45 ? [0, 0] : [random() * 1.8 - .9, random() * 1.1 - .45]; } o.ex = this.g[0]; o.ey = this.g[1]; o.yaw += this.g[0] * .34; o.pitch -= this.g[1] * .18; o.roll += this.g[0] * .04; }
       for (const c of this.clips) { c.s += dt; const [d, f] = CLIPS[c.name]; f(o, min(1, c.s / d), c.s, this); } this.clips = this.clips.filter((c) => c.s < CLIPS[c.name][0]);
       this.blink -= dt; if (this.blink <= 0) { this.blink = random() < .2 ? .28 : 1.6 + random() * 3.6; this.bt = 0; } this.bt += dt; if (this.bt < .13 && M !== 'sleep') o.lid *= .03;
+      if (this.duo) o.x += { grok: -.2, moon: .2 }[this.to || this.bot] || 0; // room for the other one beside him
       if (this.drag) { o.x += this.drag[0]; o.y += this.drag[1]; const l = Math.hypot(...this.drag); o.roll -= this.drag[0] * .7; o.sq -= min(.5, l * .55); o.wide += .7; }
       const T = this.tr && !this.tr.many ? this.tr : null; if (T) T.pose(o, this); else if (this.to) { this.mk += dt / (env.calm ? .3 : this.queue ? .3 : .74); const k = min(1, this.mk); this.m = sm(.05, .9, k); const w = 4 * this.m * (1 - this.m); o.sq += k < .2 ? .75 * bell(k / .4) : -.45 * w; o.turn += sm(.05, .95, k) * 2 * PI; o.drops += w * .85; o.spin += 24 * bell(k); o.glow += w * 1.4; o.scale *= 1 - .14 * w; this.ringTo = this.bot === 'o' ? 1 - sm(.05, .5, k) : this.to === 'o' ? sm(.55, 1, k) : 0; if (k >= 1) { this.bot = this.to; this.to = null; this.m = 0; o.turn = 0; const d = this.done, q = this.queue, me = this.bot; this.done = this.queue = null; if (q && q !== me) this.morph(q); else { this.play('arrive'); setTimeout(() => { if (this.mood === 'idle' && this.bot === me && !this.to) this.play(INTRO[me]); }, 1000); } d && d(); } }
       else { this.soft = max(0, (this.soft || 0) - dt); this.ringTo = this.bot === 'o' && this.soft < .72 ? 1 : 0; } if (T) T.ring(this);
@@ -221,19 +223,25 @@ vec2 map(vec3 w){vec3 p=loc(w);float a=body(p)*scl,b=halo(p)*scl;for(int j=0;j<3
     pop: film(32, 720, (k, s) => { const v = max(.02, spring(s, 13, .5)); return pose(0, 0, 0, v, v); }),
     swap: film(34, 700, (k) => { const s = k * .7, a = k < .2 ? 1 - .82 * sm(0, .2, k) : .18 + .82 * spring(s - .14, 16, .46); return pose(0, 0, k < .2 ? 90 * sm(0, .2, k) : -90 * (1 - spring(s - .14, 14, .6)), max(.05, a), max(.05, a)); }),
     nod: film(28, 760, (k) => pose(0, 8 * sin(k * PI * 4) * (1 - k), 0, 1, 1)),
+    // The moon's own moves, measured in its own size, with the sun sitting just to its left.
+    boop: film(34, 900, (k) => { const b = sm(0, .22, k) * (1 - sm(.36, .80, k)), q = k > .3 ? .10 * cos((k - .3) * 30) * exp(-(k - .3) * 8) : 0; return pose(-13 * b, 2 * b, -12 * b, 1 - q, 1 + q); }),
+    orbit: film(72, 2900, (k) => { const e = k * k * (3 - 2 * k), a = -2 * PI * e, x = -26 + 26 * cos(a), y = 15 * sin(a), z = 1 + .20 * -sin(a); return pose(x, -y, 16 * sin(a), z, z); }),
+    orbitBig: film(80, 3200, (k) => { const e = k * k * (3 - 2 * k), a = -2 * PI * e, x = -24 + 24 * cos(a), y = 17 * sin(a), z = 1 + .22 * -sin(a); return pose(x, -y, 14 * sin(a), z, z); }),
+    eclipse: film(56, 2300, (k) => { const b = sm(0, .26, k) * (1 - sm(.66, .92, k)), q = k > .9 ? .05 * sin((k - .9) * 60) * (1 - k) * 10 : 0; return pose(-19 * b, 0, -10 * b, 1 + .06 * b - q, 1 + .06 * b + q); }),
+    rise: film(48, 1150, (k, s) => { const v = spring(s, 8, .62); return pose(-30 * (1 - v), 16 * (1 - v), -50 * (1 - v), max(.02, .15 + .85 * v), max(.02, .15 + .85 * v)); }),
     tap: film(14, 260, (k) => { const q = .07 * bell(k); return pose(0, q * 40, 0, 1 + q, 1 - q); })
   };
   const AS = { cheer: 'hop', flip: 'spin', twirl: 'spin', startle: 'hop', dizzy: 'shake', jolt: 'shake', arrive: 'pop', flare: 'boing', ripple: 'boing', split: 'boing', ringSpin: 'tilt', sad: 'nod', loop: 'spin', double: 'hop', yawn: 'stretch' };
-  const FACES = { giggle: 'laugh', cheer: 'laugh', dance: 'happy', startle: 'wide', dizzy: 'wide', shake: 'squint', sad: 'sad', stretch: 'yawn', melt: 'squint', tilt: 'wide', peek: 'wide', peekL: 'wide', droop: 'sleepy', nod: 'plain' };
-  const roll = (el, f, x) => { if (env.calm || !el.animate) return null; const F = FILMS[f]; return el.animate(F.frames, { duration: F.ms, easing: 'linear', ...x }); };
-  const SOLO = { o: ['tilt', 'nod', 'stretch', 'peek'], claude: ['stretch', 'melt', 'giggle', 'tilt', 'nod'], chatgpt: ['melt', 'boing', 'tilt', 'dance'], grok: ['peekL', 'tilt', 'spin', 'shake'] };
-  const GLOW = { o: [.62, .62, .80], claude: [1, .46, .12], chatgpt: [.08, .82, .74], grok: [.42, .38, 1] };
+  const FACES = { boop: 'happy', rise: 'wide', giggle: 'laugh', cheer: 'laugh', dance: 'happy', startle: 'wide', dizzy: 'wide', shake: 'squint', sad: 'sad', stretch: 'yawn', melt: 'squint', tilt: 'wide', peek: 'wide', peekL: 'wide', droop: 'sleepy', nod: 'plain' };
+  const roll = (el, f, x) => { if (env.calm || !el?.animate) return null; const F = FILMS[f]; return el.animate(F.frames, { duration: F.ms, easing: 'linear', ...x }); };
+  const SOLO = { o: ['tilt', 'nod', 'stretch', 'peek'], claude: ['stretch', 'melt', 'giggle', 'tilt', 'nod'], chatgpt: ['melt', 'boing', 'tilt', 'dance'], grok: ['spin', 'giggle', 'tilt', 'stretch'], moon: ['tilt', 'nod', 'peek', 'melt'] };
+  const GLOW = { o: [.62, .62, .80], claude: [1, .46, .12], chatgpt: [.08, .82, .74], grok: [1, .72, .16], moon: [.50, .46, 1] };
   const pups = new Set(), pupOf = new WeakMap(), PARTS = '<i class="pl"><i class="mv"><i class="ac"><i class="skin"><i class="lt a"></i><i class="lt b"></i><i class="lt c"></i><i class="lt d"></i></i><i class="fc"><b class="ey l"></b><b class="ey r"></b></i></i></i><u class="prop"></u></i>';
   class Pup {
     constructor(c) { this.c = c; this.bot = ''; this.mood = ''; this.q = []; this.left = 0; c.innerHTML = PARTS; const f = (x) => c.querySelector(x); this.pl = f('.pl'); this.prop = f('.prop'); this.job = ''; this.mv = f('.mv'); this.ac = f('.ac'); this.bd = f('.skin'); this.fc = f('.fc'); this.l = f('.l'); this.r = f('.r'); this.lid = [1, 1]; this.wide = 0; this.tl = 0; this.gz = [0, 0]; this.pace = .8 + random() * .5; this.mv.style.animationDelay = -(random() * 6).toFixed(2) + 's'; this.bd.style.animationDelay = -(random() * 9).toFixed(2) + 's'; }
     // eyes lead, the body follows a touch later
-    gaze(x, y, ms = 380) { this.gz = [x, y]; this.fc.style.transitionDuration = Math.round(ms * this.pace) + 'ms'; this.fc.style.transform = `translate(${fx2(x * .11)}em,${fx2(-y * .085)}em) scale(${fx2(1 - abs(x) * .13)},${fx2(1 - abs(y) * .07)})`; }
-    eyes() { const w = this.wide, f = (e, v, r) => { e.style.transform = `rotate(${r}deg) scale(${fx2(1 + w * .14 + max(0, 1 - v) * .26)},${fx2(max(.09, v) * (1 + w * .24))})`; }, a = (this.bot === 'grok' ? 10 : 0) + this.tl; f(this.l, this.lid[0], a); f(this.r, this.lid[1], -a); }
+    gaze(x, y, ms = 380) { this.gz = [x, y]; this.fc.style.transitionDuration = Math.round(ms * this.pace) + 'ms'; const z = this.bot === 'moon' ? .5 : 1; this.fc.style.transform = `translate(${fx2(x * .11 * z)}em,${fx2(-y * .085 * z)}em) scale(${fx2(1 - abs(x) * .13)},${fx2(1 - abs(y) * .07)})`; }
+    eyes() { const w = this.wide, f = (e, v, r) => { e.style.transform = `rotate(${r}deg) scale(${fx2(1 + w * .14 + max(0, 1 - v) * .26)},${fx2(max(.09, v) * (1 + w * .24))})`; }, a = this.tl; f(this.l, this.lid[0], a); f(this.r, this.lid[1], -a); }
     lids(a, b = a) { this.lid = [a, b]; this.eyes(); }
     // [lids, how wide, tilt]: every feeling is just the two eyes changing shape
     look(n) { const [l, w, t] = { happy: [.52, .6, -9], laugh: [.36, .7, -12], wide: [1, 1, 0], squint: [.48, 0, 6], sad: [.72, 0, 16], sleepy: [.18, 0, 0], yawn: [.1, 0, 0], curious: [[1, .6], .3, 0], sly: [[.42, .42], .2, 14] }[n] || [1, 0, 0]; this.wide = w; this.tl = t; Array.isArray(l) ? this.lids(...l) : this.lids(l); }
@@ -267,7 +275,7 @@ vec2 map(vec3 w){vec3 p=loc(w);float a=body(p)*scl,b=halo(p)*scl;for(int j=0;j<3
         if (R() < .45) q.push(...this.blink()); if (R() < .1) q.push(...this.blink()); q.push([null, n ? hold(420, 1700) : hold(2200, 6000)]);
       }
     }
-    near() { return !!this.c.closest('.team,#bar,#who,.dec'); }
+    near() { return !!this.c.closest('.pair,.twin,.team,#bar,#who,.dec'); }
     // Light from the left, the right, the big one above and the glow below, laid on through masks baked from his own 3D shape.
     wear(k) {
       const S = window.Light?.sense; if (!S || !this.bot) return; const n = performance.now(); if (!this.at || n - this.seenAt > 700) { const b = this.c.getBoundingClientRect(); this.at = [b.x + b.width / 2, b.y + b.height / 2, b.width / 2]; this.seenAt = n; this.lts ||= [...this.bd.children]; } const [x, y, w] = this.at, to = [...S(x - w * 1.3, y), ...S(x + w * 1.3, y), ...(GLOW[star?.dataset.bot] || GLOW.o).map((v) => v * .75), ...S(x, y + w * 1.6)];
@@ -278,7 +286,7 @@ vec2 map(vec3 w){vec3 p=loc(w);float a=body(p)*scl,b=halo(p)*scl;for(int j=0;j<3
     sync() { const d = this.c.dataset, b = IDS.includes(d.bot) ? d.bot : 'o', m = d.mood || 'idle', j = m === 'work' ? d.job || 'gear' : ''; if (j !== this.job) { this.job = j; this.mv.dataset.j = j; this.q = []; const svg = j && window.JOBS?.[j]; this.prop.innerHTML = svg || ''; this.prop.className = 'prop' + (svg ? ' in' : ''); } if (b !== this.bot) { const was = this.bot; this.bot = b; if (was && d.liquid && !this.quiet && this.on()) { roll(this.ac, 'swap'); setTimeout(() => { this.mv.dataset.b = b; this.eyes(); this.do([() => this.look('happy'), 700], [() => this.look('plain'), 200]); }, 140); } else { this.mv.dataset.b = b; this.eyes(); } } if (m !== this.mood) { const first = !this.mood; this.mood = this.mv.dataset.m = m; this.look('plain'); this.do(); if (!first && this.on()) { if (m === 'done') this.act('cheer'); else if (m === 'wait') roll(this.ac, 'hop'); else if (m === 'listen') roll(this.ac, 'nod'); } } }
   }
   // The three on the home screen notice each other, and the big one.
-  let nextSkit = 5000; const team = () => [...pups].filter((p) => p.c.isConnected && p.c.closest('.team') && p.on()), later = (ms, f) => setTimeout(f, ms), free = (t) => t.length > 1 && t.every((p) => p.mood === 'idle' || p.mood === 'sleep');
+  let nextSkit = 5000; const team = () => [...pups].filter((p) => p.c.isConnected && p.c.closest('.team') && !p.c.dataset.twin && p.on()), later = (ms, f) => setTimeout(f, ms), free = (t) => t.length > 1 && t.every((p) => p.mood === 'idle' || p.mood === 'sleep');
   const SKITS = [
     (t) => t.forEach((p, i) => later(i * 140, () => p.act('hop', 'laugh'))),
     (t) => { const [a, b, c] = t; a.do([() => { a.gaze(1, .1); a.lids(1); }, 1900]); later(260, () => b.do([() => b.gaze(-1, .1), 900])); later(1000, () => b.act('giggle')); later(1250, () => c && c.act('peekL')); },
@@ -289,7 +297,22 @@ vec2 map(vec3 w){vec3 p=loc(w);float a=body(p)*scl,b=halo(p)*scl;for(int j=0;j<3
     (t) => pickOne(t).act(pickOne(['stretch', 'melt', 'peek', 'dance']))
   ]; let lastSkit;
   const skits = (dt) => { nextSkit -= dt; if (nextSkit > 0) return; nextSkit = 5200 + random() * 5200; if (env.calm || flying || env.now - env.touch < 2.5) return; const t = team(); if (!free(t)) return; const f = pickOne(SKITS.filter((x) => x !== lastSkit)); (lastSkit = f)(t); };
-  let lastPup = 0; const flip = () => { const n = performance.now(), dt = min(200, n - lastPup); lastPup = n; if (document.hidden) return; for (const p of pups) { if (!p.c.isConnected) { pups.delete(p); continue; } if (!p.on()) continue; p.left -= dt; if (p.left <= 0) p.next(); } if (n - lastSk > 250) { skits(n - lastSk); lastSk = n; } if (n - lastWear > 110) { lastWear = n; if (!env.calm || !worn) for (const p of team()) { p.wear(.3); worn = true; } } }; let lastWear = 0, worn = false; let lastSk = 0;
+  /* ---------- sun and moon ----------
+     Two characters who live side by side. Each has its own eyes, moods and work, and every few seconds one of them does something about the other. */
+  let nextSky = 2600, lastSky; const sky = (dt) => {
+    nextSky -= dt; if (nextSky > 0) return; nextSky = 3400 + random() * 4200; if (env.calm || flying || trade) return;
+    const all = [...document.querySelectorAll('[data-pair]')].map((el) => { const a = el.querySelector('[data-bot=grok]'), b = el.querySelector('[data-bot=moon]'), at = (c) => c && (pupOf.get(c) || (c === star && live ? { hero: rig(c), c, mood: c.dataset.mood || 'idle', on: () => true } : null)); return { el, s: at(a), m: at(b) }; }).filter((x) => x.s && x.m && x.m.on() && x.s.on() && !x.s.held && !x.m.held); if (!all.length) return;
+    const { el, s, m } = pickOne(all), big = s.hero || m.hero ? 1 : 0, look = (p, x, y, ms = 1300) => p.hero ? (p.hero.g = [x, y], p.hero.gt = ms / 1000) : p.do([() => { p.rest(); p.gaze(x, y, 420); }, ms], ...p.blink()), act = (p, n, f) => p.hero ? p.hero.play({ boing: 'boing', hop: 'hop', giggle: 'giggle', tilt: 'tiltHead' }[n] || n) : p.act(n, f), up = (p) => p.mood === 'idle' || p.mood === 'done', w = el.querySelector('.orbit'), sleepy = (p) => p.mood === 'sleep';
+    const PLAY = {
+      glance: () => { look(s, 1, .15); later(420, () => look(m, -1, -.1)); },                                            // they catch each other's eye
+      boop: () => { look(m, -1, 0, 500); later(300, () => roll(w, 'boop')); later(560, () => act(s, 'giggle', 'laugh')); later(700, () => act(m, 'boing')); }, // the moon leans in and taps the sun
+      orbit: () => { if (!w || sleepy(s)) return; const F = big ? 'orbitBig' : 'orbit', ms = FILMS[F].ms; roll(w, F); look(s, 1, .3, ms * .25); later(ms * .27, () => { w.style.zIndex = 0; look(s, 0, 1, ms * .2); }); later(ms * .52, () => look(s, -1, 0, ms * .25)); later(ms * .73, () => { w.style.zIndex = ''; look(s, 0, -.8, ms * .2); }); later(ms, () => act(s, 'boing')); }, // once round, behind him and back
+      eclipse: () => { if (!w || big) return; roll(w, 'eclipse'); later(620, () => { look(m, 0, 0, 900); }); later(1900, () => { act(s, 'hop', 'laugh'); act(m, 'giggle', 'laugh'); }); },   // peekaboo
+      warm: () => { act(s, 'boing', 'happy'); later(240, () => act(m, 'tilt', 'happy')); },                               // the sun beams, the moon basks
+      hush: () => { if (sleepy(s) !== sleepy(m)) { const a = sleepy(s) ? m : s; look(a, a === m ? -1 : 1, -.3, 1700); } }  // one sleeps, the other checks on it
+    }, can = sleepy(s) || sleepy(m) ? ['hush', 'glance'] : up(s) && up(m) ? ['glance', 'boop', 'orbit', 'eclipse', 'warm', 'orbit'] : ['glance']; const k = pickOne(can.filter((x) => x !== lastSky || can.length < 3)); PLAY[lastSky = k]();
+  };
+  let lastPup = 0; const flip = () => { const n = performance.now(), dt = min(200, n - lastPup); lastPup = n; if (document.hidden) return; for (const p of pups) { if (!p.c.isConnected) { pups.delete(p); continue; } if (!p.on()) continue; p.left -= dt; if (p.left <= 0) p.next(); } if (n - lastSk > 250) { skits(n - lastSk); sky(n - lastSk); lastSk = n; } if (n - lastWear > 110) { lastWear = n; if (!env.calm || !worn) for (const p of team()) { p.wear(.3); worn = true; } } }; let lastWear = 0, worn = false; let lastSk = 0;
 
   /* ---------- the star: one live 3D character, drawn straight onto the screen ---------- */
   const rigs = new WeakMap(), rig = (c) => { let r = rigs.get(c); if (!r) { const b = IDS.includes(c.dataset.bot) ? c.dataset.bot : 'o'; rigs.set(c, r = new Rig(b)); r.t = REST.t; r.spin = REST.spin; r.next = 4; r.gt = .8; c._bot = b; } return r; };
@@ -317,7 +340,7 @@ vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(
     if (job && !(job.kind === 'full' && flying)) { const r = done(job); if (r !== null) { if (r) { if (job.kind === 'lean') lean = r; else full = r; gl.useProgram(r.p); gl.viewport(0, 0, 1, 1); rig0().uniforms(gl, r.U, [0, 0, 1, 1], false); gl.drawArrays(gl.TRIANGLES, 0, 3); } job = null; } return; }
     if (!full && !job && booted && !flying && now - rested > 1500) { job = { kind: 'full', ...make(FRAG) }; return; }
     if (!star || flying || hushed || document.hidden || !(starHost ||= star.closest('.v,#gate')).matches('.on,#gate')) { if (trade && star) endTrade(); return; }
-    if (!tv && !job && gl && (full || (lean && window.Portal?.on && now > 1500))) prepare(); else if (tj) ready(); const r = rig(star); if (held && !stepBy) return; if (!trade) follow(star, r); const P = full || (r.bot === 'o' && !r.to ? lean : null); if (!P) return solo(false);
+    if (!tv && !job && gl && (full || (lean && window.Portal?.on && now > 1500))) prepare(); else if (tj) ready(); const r = rig(star); r.duo = !!star.closest('[data-lead]'); if (held && !stepBy) return; if (!trade) follow(star, r); const P = full || (r.bot === 'o' && !r.to ? lean : null); if (!P) return solo(false);
     if (!held) pace(raw, now); const dt2 = held ? stepBy : dt; stepBy = 0; bask(dt2, now); if (trade && carry(r, dt2)) return;
     r.step(env.calm ? dt2 * .25 : dt2); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.useProgram(P.p); gl.viewport(0, 0, N, N); gl.clear(gl.COLOR_BUFFER_BIT); r.uniforms(gl, P.U, [0, 0, N, N], false); gl.drawArrays(gl.TRIANGLES, 0, 3);
     shine(); solo(true); if (falling) { const d = falling; falling = null; requestAnimationFrame(() => d.remove()); }
@@ -376,11 +399,12 @@ vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(
   function endTrade(only) {
     const T = trade; if (!T || (only && only !== T)) return; trade = null; clearTimeout(T.safe); const r = T.r; r.tr = null; for (const x of T.T) if (x.way > 0 && !x.done) { x.done = true; arrive(x.p); } for (const x of T.T) { x.p.quiet = false; x.p.pl.style.opacity = ''; }
     if (!T.many) { r.bot = T.B; r.to = null; r.m = 0; r.ringTo = T.B === 'o' ? 1 : 0; const me = T.B; setTimeout(() => { if (r.mood === 'idle' && r.bot === me && !r.to && !r.tr && !r.clips.length) r.play(INTRO[me]); }, 700); }
-    away = false; if (tv) tv.style.opacity = 0; T.box.classList.remove('trading'); if (cv && live && gl && !lost) { cv.style.opacity = 1; star.style.opacity = 0; } else if (star) { solo(false); star.style.opacity = live ? 0 : 1; }
+    away = false; if (tv) tv.style.opacity = 0; T.box.classList.remove('trading'); rise(T.box); if (cv && live && gl && !lost) { cv.style.opacity = 1; star.style.opacity = 0; } else if (star) { solo(false); star.style.opacity = live ? 0 : 1; }
   }
+  const rise = (box) => { const w = box.querySelector('.orbit'); if (w) roll(w, 'rise', { fill: 'backwards' }); };
   // Called just before the row changes hands, while everyone is still where they were.
   function swapFor(c) {
-    const B = c.dataset.bot; if (trade || !tp_ || !full || !live || !cv || lost || flying || env.calm || !c.dataset.liquid || !c.closest('.stage')) return; const r = rig(c), A = r.bot; if (A === B || r.to) return; const t = team(), from = t.find((p) => p.bot === B), to = t.find((p) => p.c.dataset.bot === A); if (!from || !to) return;
+    const B = c.dataset.bot; if (trade || !tp_ || !full || !live || !cv || lost || flying || env.calm || !c.dataset.liquid || !c.closest('.stage')) return; const r = rig(c), A = r.bot; if (A === B || r.to) return; const t = team(), slot = (b) => b === 'moon' ? 'grok' : b, from = t.find((p) => p.bot === slot(B)), to = t.find((p) => p.c.dataset.bot === slot(A)); if (!from || !to) return;
     t.forEach((p) => { p.quiet = true; }); const T = trade = new Trade(r, [{ p: from, id: B, way: -1, t0: .03, t1: HIT, Z: (u) => .95 * Math.pow(bell(Math.min(1, u * .86)), .9) }, { p: to, id: A, way: 1, t0: HIT - .02, t1: HIT + .54, Z: (u) => -.95 * bell(u / .62) + .72 * bell((u - .50) / .5) }]), [i, o] = T.T; T.A = A; T.B = B; T.end = HIT + .54; i.at = [...i.at]; const side = T.side = abs(i.at[0]) > .15 ? Math.sign(i.at[0]) : random() < .5 ? 1 : -1; T.entry = [side * .60, -.50];
     i.P = () => { const p = r.sp, h = [p.x.v + side * .24, p.y.v - .30]; return [i.at, [i.at[0] + side * .34, i.at[1] + .55], [side * 1.02, -.62], h]; }; const same = from === to; o.P = () => { const p = r.sp, d = o.at; return [[p.x.v - side * .12, p.y.v - .10], [p.x.v - side * (same ? 2.1 : 1.15), p.y.v + (same ? .10 : -.10)], same ? [d[0] - side * 1.5, d[1] + .62] : [d[0] - side * .52, d[1] + 1.05], d]; };
     r.clips = []; r.to = B; r.m = 0; r.tr = T; c._bot = B; from.pl.style.opacity = 0; const was = t.find((p) => p.bot === 'o'), now = t.find((p) => p.c.dataset.bot === 'o'); // when O was sitting in the row, he hops along to the free place
@@ -464,7 +488,7 @@ vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(
     letGo(H.el, H.t); swallow = performance.now(); if (H.p) H.p.do([() => H.p.look(H.t.k > .3 ? 'laugh' : 'happy'), 900], ...H.p.blink()); else if (live) { rig(star).play(H.t.k > .32 ? 'giggle' : 'arrive'); window.Light?.ripple(e.clientX, e.clientY); }
   }
   function start(el) {
-    root = el; const st = document.createElement('style'), art = (n) => (window.ART || {})[n] || n + '.webp'; st.textContent = `.day .skin{background-image:url(${art('bodies-day')})}.night .skin{background-image:url(${art('bodies-night')})}.team{--rim:url(${art('rims')})}`; document.head.append(st); sheet('bodies-' + theme()); sheet('o-' + theme()); setInterval(flip, 40);
+    root = el; const st = document.createElement('style'), art = (n) => (window.ART || {})[n] || n + '.webp'; st.textContent = `${['day', 'night'].map((n) => ['grok', 'moon'].map((b) => `.${n} .twin .mv[data-b=${b}] .skin{background-image:url(${art(`twin-${b}-${n}`)})}`).join('')).join('')}.day .skin{background-image:url(${art('bodies-day')})}.night .skin{background-image:url(${art('bodies-night')})}.team{--rim:url(${art('rims')})}`; document.head.append(st); sheet('bodies-' + theme()); sheet('o-' + theme()); setInterval(flip, 40);
     cv = document.createElement('canvas'); cv.className = 'star'; cv.dataset.own = 1; cv.setAttribute('aria-hidden', 'true'); gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     if (gl) { cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; solo(false); }); cv.addEventListener('webglcontextrestored', () => { lost = false; build(); }); build(); } else cv = null;
     requestAnimationFrame(tick); setTimeout(() => { booted = true; }, 6000); addEventListener('resize', size); const spot = (e) => { look(e); if (!hold?.t) for (const p of pups) if (p.near() && p.on()) p.notice(e.clientX, e.clientY); };

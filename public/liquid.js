@@ -1,6 +1,6 @@
 /* Liquid: the plan tanks. A small water simulation per tank (it sloshes, splashes and settles) drawn at the screen's full resolution, with the level set to the exact share left. */
 window.Liquid = (() => {
-  const TICK = 1 / 240, sm = new Float32Array(48), N = 48, DROPS = 18, A = 46, INK = { claude: [1, .52, .2], chatgpt: [.06, .76, .67], grok: [.46, .43, 1] };
+  const TICK = 1 / 240, sm = new Float32Array(48), N = 48, DROPS = 18, A = 46, INK = { claude: [1, .52, .2], chatgpt: [.06, .76, .67], grok: [.98, .70, .16], moon: [.46, .43, 1] };
   const FS = `precision highp float;uniform vec2 res;uniform float dpr,t,day;uniform vec4 box[3];uniform vec3 col[3];uniform float lv[3];uniform vec4 dr[${DROPS}];uniform sampler2D h;
 float hs(float n){return fract(sin(n*91.345)*47453.5);}
 float rr(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}

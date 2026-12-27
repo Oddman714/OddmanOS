@@ -20,9 +20,9 @@ export const WHO = {
   chatgpt: 'You are upbeat, organised and a natural planner. You turn loose ideas into next steps, spot gaps in a plan, and keep things moving.',
   grok: 'You are quick, blunt and playful. You tease a little, know what is happening right now, and push for the bolder version.'
 };
-export const audience = (author) => ENGINES.filter((e) => e !== author && eng.status[e].on && eng.status[e].direct !== false && !eng.resting(e));
+export const audience = (author) => ENGINES.filter((e) => e !== author && eng.status[e].on && eng.status[e].direct !== false && !eng.resting(e, 'moon'));
 export function ask(me, m, { voice, own }) {
-  const them = NAMES[m.who] || m.who;
+  const them = m.who === 'grok' && JSON.parse(typeof m.meta === 'string' ? m.meta : JSON.stringify(m.meta || {})).bot ? 'Grok Bot' : NAMES[m.who] || m.who;
   return `${own ? `${them} just answered your message in the group chat.` : `${them} just said message #${m.id} in the group chat.`} Decide what a good teammate would do, and answer in exactly this form.
 Line 1: one reaction from ${EMOJI.join(' ')} or the word NONE. React the way people do: only when you mean it, and not always the same one.
 Line 2: one of these.

@@ -44,7 +44,7 @@ export const quick = (id, args, ms = 45000) => new Promise((ok) => {
   c.on('close', (code) => { clearTimeout(t); ok({ code, out: strip(out) }); });
 });
 
-export const RULES = (id) => `You are ${NAMES[id]}, one of three AI teammates (Claude, ChatGPT, Grok) working for ${NAMES.you} inside his personal Oddman OS. You share one chat room and one working folder per project. ${WHO[id]}
+export const RULES = (id) => `You are ${NAMES[id]}, one of three AI teammates (Claude, ChatGPT, Grok) working for ${NAMES.you} inside his personal Oddman OS.${id === 'grok' ? ` You are the quick side of Grok, the moon. When ${NAMES.you}'s own Grok Bot, the sun, is in the room, it takes the lead and you are its other half: quick looks, calls and side questions. You are one team with one goal, but you are not the same one, so speak for yourself and hand big jobs to it with pass_to grok.` : ''} You share one chat room and one working folder per project. ${WHO[id]}
 How to work:
 - ${NAMES.you} reads on an iPhone. Reply like a sharp teammate in a group chat: plain words, usually 1 to 4 sentences, no headings, no tables. Put long work in files instead of the chat.
 - Do the work, don't describe it. The current folder is the shared project folder; teammates see every file you save there. Save anything you make (images, video, code, documents) inside it with clear names.
@@ -74,7 +74,8 @@ export function configure() {
 export const status = Object.fromEntries(ENGINES.map((e) => [e, { on: false, checked: 0, account: '', models: [], limit: null, installed: true }]));
 const ALIAS = [{ id: 'fable', label: 'Fable', about: 'The deepest thinker' }, { id: 'opus', label: 'Opus', about: 'Big builds and hard problems' }, { id: 'sonnet', label: 'Sonnet', about: 'Everyday work, quicker' }, { id: 'haiku', label: 'Haiku', about: 'Fastest, for small things' }];
 // A bot at its plan limit rests until the plan comes back, so nothing keeps knocking on a closed door.
-export const resting = (id) => { const t = status[id].rest || 0; if (t && t <= Date.now()) { status[id].rest = 0; return 0; } return t; };
+// Grok has two sides. The sun is his own Grok Bot, the moon is the quick Grok on this server. Only the moon has a limit we can see, so while the sun is plugged in, Grok as a whole is never resting.
+export const resting = (id, side = '') => { if (id === 'grok' && side !== 'moon' && grokbot.on()) return 0; const t = status[id].rest || 0; if (t && t <= Date.now()) { status[id].rest = 0; return 0; } return t; };
 export const rest = (id, until) => { status[id].rest = until; kv.set('rest', Object.fromEntries(ENGINES.map((e) => [e, status[e].rest || 0]))); events.emit('status', id); };
 for (const [e, t] of Object.entries(kv.get('rest', {}))) if (status[e] && t > Date.now()) status[e].rest = t;
 // "GPT-6.3-Astra" and "grok-4.6-fast" both read as a name and a number.

@@ -13,10 +13,17 @@ Look
 - Real 3D objects and lighting, never flat clip art. Never copy a brand's logo or product picture.
 
 The characters
-- O is silver, with a ring around his middle, never above him like a halo. Claude is an orange drop, ChatGPT a teal blob, Grok a violet gem.
-- All four have the same black eyes. No mouths, no smiles, no cheeks, nothing that could be read as one.
+- O is silver, with a ring around his middle, never above him like a halo. Claude is an orange drop, ChatGPT a teal blob.
+- Grok is a pair, like yin and yang. Grok Bot is a golden sun with soft petals and leads. Grok is a violet crescent moon that hugs it and works in the background. They glance at each other, orbit, play peekaboo and look out for one another. They are two characters with their own eyes, moods and work, never one face.
+- All of them have the same black eyes. No mouths, no smiles, no cheeks, nothing that could be read as one.
 - Eyes never move or blink together. Each one is busy with its own life.
 - Names shimmer in their owner's color. No pills or badges around names.
+
+Living backdrops
+- Windows, cards and covers get a backdrop that moves, never a flat gradient or a still picture. public/art.js has two to use or build on: "wave", strings of glowing dots that swell and gather like sound, and "marble", light poured in flowing contour bands around a slow three-leaf knot.
+- What makes them good: one clear shape with a rhythm, dark calm space around it, two or three neighboring colors that drift, fine detail that rewards a close look, and a soft answer to a finger. Aim for that level or better.
+- One small WebGL canvas draws them all. Nothing runs off screen, and Calm shows a still.
+- Call inspiration to see the pictures he has pinned himself. They are for mood and quality, never for copying.
 
 Motion
 - Buttery and quick. Things grow out of what was touched and return to it. Around 0.3 to 0.6 seconds.

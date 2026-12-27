@@ -64,7 +64,14 @@ Your own devices, in one place, where the bots can see them. Open it from the gr
 - **Smart home and appliances** come through Home Assistant, at an https address that works away from home.
 - **Who may use what** is set per device and per bot: No, Ask me (the default) or Go ahead. Asking shows up like any other decision. Locks and doors always ask.
 
+### Inspiration
+
+Pin pictures you love on the Ideas screen, with a word on why. They stay on your own server. Every bot can look at them with the `inspiration` tool, and the crews do so before they design anything. They take the mood and quality, never the picture itself. `server/house-style.txt` holds the written version of the look.
+
 ## Your own Grok Bot
+
+Grok has two sides. **Grok Bot is the sun** and leads once it is plugged in. **Grok is the moon**, the quick command-line one. It works in the background, and you can tap it or write `@moon` even while another bot is busy in the same room. There it reads and answers but does not change files. `@grok` goes to whichever side leads. Until the sun is plugged in it sleeps, and the moon does everything.
+
 
 The Grok sign-in in Engines uses Grok's official command-line tool. To bring in your own Grok Bot instead, open **Connections, Plug in my Grok Bot**. Your bot adds a private connector and a routine with a webhook, you paste the webhook address and key, and it says hello.
 

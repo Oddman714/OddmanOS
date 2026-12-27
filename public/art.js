@@ -1,0 +1,39 @@
+/* Living backdrops for windows: a sound wave made of dots, and light folded like marble. One small WebGL canvas draws them all, only while one is on screen. */
+window.Art = (() => {
+  const HEAD = `precision highp float;uniform vec2 res,fin;uniform float t,seed,day,k;
+float h1(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1.,0.)),f.x),mix(h1(i+vec2(0.,1.)),h1(i+vec2(1.,1.)),f.x),f.y);}\n`;
+  // Thirteen strings of dots, pulled apart where the sound swells and drawn together in between.
+  const WAVE = HEAD + `float g(float x,float c,float w){x=(x-c)/w;return exp(-x*x);}
+vec3 ink(float x,float s){float a=x+.10*sin(t*.23+s*6.);vec3 A,B,C;if(s<.5){A=vec3(.42,.43,.98);B=vec3(.36,.78,.92);C=vec3(.36,.90,.62);}else{A=vec3(.88,.46,.80);B=vec3(1.,.64,.42);C=vec3(.58,.40,1.);}return a<.5?mix(A,B,smoothstep(.10,.50,a)):mix(B,C,smoothstep(.50,.80,a));}
+void main(){vec2 f=gl_FragCoord.xy,u=f/res;float asp=res.x/res.y,X=u.x*asp,s=seed;vec3 c0=ink(.16,s),c1=ink(.5,s),c2=ink(.86,s);
+ vec3 c=mix(vec3(.018,.020,.040),vec3(.905,.920,.975),day);vec2 q=(u-.5)*vec2(asp,1.);
+ float a=exp(-dot(q-vec2(-.26*asp,.06*sin(t*.4)),q-vec2(-.26*asp,0.))*1.9),b=exp(-dot(q-vec2(.05*asp+.1*sin(t*.3),0.),q-vec2(.05*asp,0.))*2.4),d=exp(-dot(q-vec2(.30*asp,.08*cos(t*.35)),q-vec2(.30*asp,0.))*1.9);c+=(c0*a+c1*b+c2*d)*mix(.24,-.0,day);c=mix(c,mix(c,(c0*a+c1*b+c2*d)/(a+b+d+.001),.42),day*clamp(a+b+d,0.,1.));
+ float dx=asp/max(44.,floor(asp*30.)),col=floor(X/dx),xc=(col+.5)*dx,x=xc/asp,e=smoothstep(.02,.16,x)*smoothstep(.98,.84,x);
+ float sp=.010+e*(.016+.058*g(x,.25+.03*sin(t*.31),.085)*(.8+.35*sin(t*.9))+.085*g(x,.51+.025*sin(t*.27+1.),.075)*(.8+.35*sin(t*.74+2.))+.070*g(x,.77+.03*sin(t*.36+3.),.080)*(.8+.35*sin(t*1.02+4.)));
+ float mid=.5+e*(.050*sin(x*9.+t*.55)+.030*sin(x*17.-t*.8)),near=exp(-pow((x*asp-fin.x*asp)/.16,2.))*k;sp+=near*.045*e;mid+=near*(fin.y-.5)*.35;
+ float px=1./res.y,m=0.,lit=0.;for(int i=0;i<13;i++){float n=float(i)-6.,y=mid+n*sp*(1.+.12*sin(x*13.+n*.9+t*.6)),w=1.-abs(n)/8.,r=dx*(.17+.17*w)*(.75+.35*sin(t*1.1+n*.5+x*8.)*.4+.25*w),D=length(vec2(X-xc,u.y-y));m=max(m,smoothstep(r+px,r-px,D)*(.30+.70*w));lit+=exp(-D*D/(r*r*9.))*w*.05;}
+ vec3 I=ink(x,s);c=day>.5?mix(c,I*vec3(.62,.58,.72),m*.92):c+I*m+I*lit;c+=(h1(f+fract(t)*31.)-.5)/160.;gl_FragColor=vec4(c,1.);}`;
+  // Light poured in layers around a slow three-leaf knot. Every band is a line of equal height, so it flows without ever tearing.
+  const MARBLE = HEAD + `vec3 metal(float v,float s){vec3 A,B,C,D;if(s<.34){A=vec3(.055,.030,.030);B=vec3(.42,.17,.09);C=vec3(.90,.56,.30);D=vec3(1.,.95,.70);}else if(s<.67){A=vec3(.035,.025,.095);B=vec3(.30,.13,.62);C=vec3(.86,.45,.85);D=vec3(1.,.90,.96);}else{A=vec3(.012,.045,.075);B=vec3(.04,.30,.44);C=vec3(.26,.80,.76);D=vec3(.90,1.,.93);}
+ vec3 c=mix(A,B,smoothstep(0.,.42,v));c=mix(c,C,smoothstep(.34,.74,v));return mix(c,D,smoothstep(.70,1.,v));}
+void main(){vec2 f=gl_FragCoord.xy,p=(f-res*.5)/min(res.x,res.y)*1.7;p-=vec2(.10*sin(t*.17),.07*cos(t*.21));vec2 F=(fin-.5)*res/min(res.x,res.y)*1.7;float nr=exp(-dot(p-F,p-F)*3.)*k;
+ vec2 w=p+.30*vec2(vn(p*1.15+vec2(t*.10,seed*9.))-.5,vn(p*1.15+vec2(5.2,-t*.09+seed*7.))-.5)*2.;w+=.13*vec2(sin(w.y*3.1+t*.32),cos(w.x*2.7-t*.27));w+=(p-F)*nr*.45;
+ float r=length(w),an=atan(w.y,w.x),leaf=cos(an*3.+.55*sin(t*.23)+r*.9),h=log(r+.09)*1.30-leaf*.52*exp(-r*1.15)+.42*vn(w*1.5+seed*11.)+.16*sin(w.x*2.3+w.y*1.7+t*.2);
+ float b=h*1.75-t*.13,v=.5+.5*sin(b*6.2832),v2=pow(v,1.35);float sheen=.72+.42*vn(w*2.2+vec2(t*.13,3.));vec3 c=metal(clamp(v2*sheen,0.,1.),fract(seed+.0));
+ float g_=fwidth_(b);float ln=abs(fract(b+.22)-.5);c=mix(c,vec3(.50,.55,.62),smoothstep(.055,.0,abs(ln-.46))*.55*smoothstep(.05,.25,r));c*=smoothstep(.0,.10,r)*.35+.65;c=mix(c,c*.90+.10,day*.6);c+=(h1(f+fract(t)*31.)-.5)/170.;gl_FragColor=vec4(clamp(c,0.,1.),1.);}`.replace('float g_=fwidth_(b);', '');
+  let cv, gl, P = {}, raf = 0, last = 0, t = 20 + Math.random() * 60, bad = false, X = null; const list = new Set(), fin = new WeakMap();
+  function program(kind) { if (P[kind]) return P[kind]; const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, kind === 'wave' ? WAVE : MARBLE]]) { const h = gl.createShader(k); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) console.warn('art', gl.getShaderInfoLog(h)); gl.attachShader(p, h); } gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p); const U = {}; for (const k of ['res', 'fin', 't', 'seed', 'day', 'k']) U[k] = gl.getUniformLocation(p, k); return P[kind] = { p, U }; }
+  function boot() { if (gl || bad) return !bad; cv = document.createElement('canvas'); gl = cv.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true }); if (!gl) { bad = true; return false; } cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); P = {}; gl = null; }); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); return true; }
+  const seen = (c) => { const r = c.getBoundingClientRect(); return r.width > 8 && r.bottom > 0 && r.top < innerHeight; };
+  function paint(c, dt) {
+    const d = Math.min(2, devicePixelRatio || 1), W = Math.round(c.clientWidth * d), H = Math.round(c.clientHeight * d), F = fin.get(c) || fin.set(c, { x: .5, y: .5, k: 0, to: 0 }).get(c); if (!W || !boot()) return; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } if (cv.width < W) cv.width = W; if (cv.height < H) cv.height = H; F.k += (F.to - F.k) * (1 - Math.exp(-dt * (F.to ? 9 : 2.4)));
+    const { p, U } = program(c.dataset.art); gl.useProgram(p); gl.viewport(0, 0, W, H); gl.uniform2f(U.res, W, H); gl.uniform2f(U.fin, F.x, F.y); gl.uniform1f(U.t, t % 4000); gl.uniform1f(U.seed, +c.dataset.seed || 0); gl.uniform1f(U.day, X?.night() ? 0 : 1); gl.uniform1f(U.k, F.k); gl.drawArrays(gl.TRIANGLES, 0, 3); c.getContext('2d').drawImage(cv, 0, cv.height - H, W, H, 0, 0, W, H);
+  }
+  function frame(ms) { raf = 0; let on = 0; const raw = ms - last; if (raw < 15) { raf = requestAnimationFrame(frame); return; } const dt = Math.min(.05, raw / 1000 || .016); last = ms; t += dt; for (const c of list) { if (!c.isConnected) { list.delete(c); continue; } on++; if (!document.hidden && seen(c)) paint(c, dt); } if (on && !X?.calm()) raf = requestAnimationFrame(frame); }
+  const scan = () => { for (const c of document.querySelectorAll('canvas[data-art]')) if (!list.has(c)) list.add(c); if (list.size && !raf) { last = performance.now() - 16; raf = requestAnimationFrame(frame); } };
+  const touch = (x, down) => { const c = x.target.closest?.('.nArt')?.querySelector('canvas[data-art]'), F = c && fin.get(c); for (const q of list) if (q !== c && fin.get(q)) fin.get(q).to = 0; if (!F) return; const r = c.getBoundingClientRect(); F.x = (x.clientX - r.left) / r.width; F.y = 1 - (x.clientY - r.top) / r.height; if (down) F.to = 1; };
+  addEventListener('pointerdown', (x) => touch(x, true), { passive: true }); addEventListener('pointermove', (x) => touch(x, x.pointerType === 'mouse' || x.pressure > 0), { passive: true }); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { for (const c of list) if (fin.get(c)) fin.get(c).to = 0; });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) scan(); });
+  return { scan, init(x) { X = x; }, html: (kind, seed) => `<canvas class="artC" data-art="${kind}" data-seed="${seed}" aria-hidden="true"></canvas>` };
+})();
