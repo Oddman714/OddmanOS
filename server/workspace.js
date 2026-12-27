@@ -48,6 +48,9 @@ export const snapshot = (room, label) => serial(room, async () => {
   if (dirty) await git(room, ['commit', '-q', '--allow-empty', '--no-verify', '-m', label.slice(0, 200)]);
   return (await git(room, ['rev-parse', 'HEAD'])).stdout.trim();
 });
+// How a file looked at an earlier point, or null if it was not there.
+export const was = (room, commit, rel) => execFileBuffer(room, ['show', `${commit}:${rel}`]);
+const execFileBuffer = (room, args) => new Promise((ok) => execFile('git', ['-c', 'safe.directory=*', `--git-dir=${dirs.snap(room)}`, ...args], { maxBuffer: 64e6, encoding: 'buffer', env: { PATH: process.env.PATH, HOME: dirs.tmp, GIT_CONFIG_NOSYSTEM: '1' } }, (e, out) => ok(e ? null : out)));
 export async function changed(room, a, b) {
   if (!a || !b || a === b) return [];
   const o = (await git(room, ['diff', '--name-status', '--no-renames', '-z', a, b])).stdout.split('\0').filter(Boolean), r = [];

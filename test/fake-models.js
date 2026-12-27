@@ -1,11 +1,16 @@
 // Stand-in model service speaking the Anthropic, OpenAI Responses and chat formats, for end-to-end tests of the real tools.
 import http from 'node:http';
 export const seen = [];
-const plan = (text, tools, had) => { // decide what the "model" does from the newest task
+const shift = new Map(); const plan = (text, tools, had) => { // decide what the "model" does from the newest task
   const task = text.slice(text.lastIndexOf('Your task now:'));
   if (/said message #|answered your message/.test(task)) { const own = /answered your message/.test(task); if (/tests banter/i.test(text)) return { say: own ? '✅\nGood catch, I will fix it.\n' : '🤔\nThe total is off by one, count the last row.' }; return { say: '👍\nPASS' }; }
-  if (had) return { say: /pass it/i.test(task) ? 'Saved and handed over.' : 'All done. The tool worked.' };
   const t = (n) => tools.find((x) => x.endsWith(n));
+  const w = /You are working in the Workshop/.test(task) && (/Your job this turn is to look/.test(task) ? 'scout' : /Call weigh_idea once/.test(task) ? 'weigh' : /second pair of eyes/.test(task) ? 'check' : /Build this idea now/.test(task) ? 'build' : '');
+  if (w) { // one step of the Workshop per answer, in the order a real bot would take them
+    const key = w + tools.length + tools[0], n = shift.get(key) || 0; shift.set(key, n + 1); const use = (name, args) => t(name) ? { call: t(name), args } : tools.includes('use_tool') ? { call: 'use_tool', args: { tool_name: `oddman__${name}`, tool_input: args } } : { say: `No ${name} here.` }, sh = tools.find((x) => /^(Bash|shell|exec_command|shell_command)$/i.test(x)), cmd = "printf '/* made in the workshop */\\n' >> public/app.css";
+    return ({ scout: [use('platform_report', {}), use('post_idea', { title: 'Calmer list spacing', why: 'Rows sit too close on a small phone.', kind: 'look' })], weigh: [use('weigh_idea', { id: /id (\w+):/.exec(task)?.[1], yes: true, say: 'Worth it.' })], build: [{ call: sh, args: { command: cmd, cmd } }, use('finish_update', { title: 'Calmer lists', notes: ['Rows are easier to tap.'] })], check: [use('check_work', {}), use('judge_update', { ok: true, say: 'Clean.' })] }[w])[n] || (shift.delete(key), { say: 'That is done.' });
+  }
+  if (had) return { say: /pass it/i.test(task) ? 'Saved and handed over.' : 'All done. The tool worked.' };
   if (/Look back over the team/.test(task) && t('propose_rule')) return { call: t('propose_rule'), args: { text: 'Show one option first, then ask.', why: 'You undid a batch this week' } };
   if (/Every step for the goal/.test(task)) return { say: 'It is all in the folder and it opens cleanly.' };
   if (/You are on step (\d)/.test(task)) return { say: /BLOCKME/.test(task) ? 'BLOCKED: the picture is missing.' : 'That part is finished, it is in the folder.' };

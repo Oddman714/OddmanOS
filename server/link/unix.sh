@@ -1,5 +1,5 @@
 #!/bin/sh
-# Oddman OS Hub link, for Mac, Linux and Raspberry Pi.
+# Oddman OS Hub link, for Mac and Linux.
 # It tells your own Oddman OS how this computer is doing, and can do only the few things listed in act() below.
 # It never runs commands sent to it, never reads your files, and opens nothing on your network.
 # To remove it: sh ~/.oddman-hub/link.sh remove
@@ -39,7 +39,12 @@ about() { # what this computer is, sent once in a while
   fi
   can=''; if [ "$OS" = Darwin ]; then can='notify say open volume rest sleep'; else { have notify-send && can="$can notify"; { have spd-say || have espeak; } && can="$can say"; have xdg-open && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && can="$can open"; { have pactl || have amixer; } && can="$can volume"; have systemctl && can="$can sleep"; }; fi; line can "$can"
 }
+busy() { # the five busiest apps, by name only
+  c=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1); f='pcpu= -o comm='; if [ "$OS" = Darwin ]; then set -- -Aco; else set -- -eo; fi
+  { if [ "$OS" != Darwin ] && have top; then LC_ALL=C top -b -n 2 -d 1 2>/dev/null | awk '/^top -/{r++} r==2 && $1 ~ /^[0-9]+$/{print $9, $12}'; else ps "$1" $f 2>/dev/null; fi; } | awk -v c="$c" '{p=$1; $1=""; sub(/^ +/,""); gsub(/[|=]/," "); sub(/ Helper.*/,""); if($0!~/^(ps|awk|sh|top|curl|kernel_task|link.sh)$/) s[$0]+=p} END{for(n in s) if(s[n]/c>=0.5) printf "%.0f\t%s\n", s[n]/c, substr(n,1,28)}' | sort -rn | head -5 | awk -F'\t' '{printf "%s%s %s", (NR>1?"|":""), $2, $1}'
+}
 stats() {
+  line top "$(busy)"
   if [ "$OS" = Darwin ]; then
     line cpu "$(top -l 2 -n 0 -s 1 2>/dev/null | awk '/CPU usage/{v=$7} END{gsub("%","",v); print 100-v}')"
     t=$(sysctl -n hw.memsize 2>/dev/null); line memt "$t"; line mem "$(vm_stat 2>/dev/null | awk '/page size of/{p=$8} /Pages active|Pages wired|occupied by compressor/{gsub("\\.","",$NF); s+=$NF} END{printf "%.0f", s*p}')"

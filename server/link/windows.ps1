@@ -15,6 +15,8 @@ function Get-About {
 function Get-Stats {
   $o = Get-CimInstance Win32_OperatingSystem; $d = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"; $b = Get-CimInstance Win32_Battery | Select-Object -First 1; $n = Get-NetAdapterStatistics
   Line 'cpu' ((Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average)
+  $q = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.Name -notmatch '^(_Total|Idle|System|powershell)' }; $c = [Environment]::ProcessorCount
+  if ($q) { Line 'top' (($q | Group-Object { $_.Name -replace '#\d+$', '' } | ForEach-Object { [pscustomobject]@{ N = $_.Name -replace '[|=]', ' '; P = [math]::Round((($_.Group | Measure-Object PercentProcessorTime -Sum).Sum) / $c) } } | Where-Object { $_.P -ge 1 } | Sort-Object P -Descending | Select-Object -First 5 | ForEach-Object { "$($_.N) $($_.P)" }) -join '|') }
   if ($o) { Line 'memt' ([int64]$o.TotalVisibleMemorySize * 1024); Line 'mem' (([int64]$o.TotalVisibleMemorySize - [int64]$o.FreePhysicalMemory) * 1024); Line 'up' ([int64]((Get-Date) - $o.LastBootUpTime).TotalSeconds) }
   if ($d) { Line 'diskt' $d.Size; Line 'disk' ($d.Size - $d.FreeSpace) }
   if ($b) { Line 'batt' $b.EstimatedChargeRemaining; Line 'plug' ([int]($b.BatteryStatus -ne 1)) }

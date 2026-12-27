@@ -1,0 +1,40 @@
+THE ODDMAN HOUSE STYLE
+Read this before you change anything he can see.
+
+What it is
+One personal OS that feels alive and almost alien, yet is calm and easy to use. Think iOS 26 liquid glass with characters that could live in an animated film. It is for one person on an iPhone, held in one hand.
+
+Look
+- Liquid glass is the standard: sheer panels with a bright top edge, a soft inner glow and real depth. Frosted and Solid are choices in Settings, so use the shared .glass classes and never hard-code a panel color.
+- Light is the stock look. Dark is a switch: nearly black, with rainbow light. Every change must look finished in both.
+- Ambient gradients that flow, breathe and trade colors. Neighboring colors only, so nothing turns grey or muddy.
+- The dither in the dark backdrop is fine and close together. Waves roll from the top to the bottom, quietly.
+- One typeface, Inter. Big clear titles, short lines. Text must always be readable over whatever moves behind it.
+- Real 3D objects and lighting, never flat clip art. Never copy a brand's logo or product picture.
+
+The characters
+- O is silver, with a ring around his middle, never above him like a halo. Claude is an orange drop, ChatGPT a teal blob, Grok a violet gem.
+- All four have the same black eyes. No mouths, no smiles, no cheeks, nothing that could be read as one.
+- Eyes never move or blink together. Each one is busy with its own life.
+- Names shimmer in their owner's color. No pills or badges around names.
+
+Motion
+- Buttery and quick. Things grow out of what was touched and return to it. Around 0.3 to 0.6 seconds.
+- Movement has weight: a little squash, a little overshoot, then rest. Nothing stutters, nothing pops in.
+- Only move transform and opacity. No blur or shadow that repaints every frame. No masks on things that scroll. Everything idles cheaply and stops when it cannot be seen.
+- Respect the Calm setting: with it on, nothing loops.
+
+Layout
+- Never crowd it. If a screen needs explaining, remove something. Tuck details one tap away.
+- No bar of customization options at the bottom of the screen. The message bar slides away when it is not needed.
+- Touch targets are at least 44 points. Nothing overlaps at 320 points wide.
+- Every new thing needs an empty state, a loading state and a kind error.
+
+Words
+- Plain, short and friendly. Sentence case. No jargon, no exclamation marks, no emoji in the interface.
+- Say what happened and what he can do next. Never pretend: samples are called samples.
+
+Never
+- Paid APIs. Everything runs on the subscriptions he already has.
+- Fewer approvals, hidden actions, or anything that sends his data somewhere new.
+- A change that makes the phone work harder without making the day easier.

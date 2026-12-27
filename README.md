@@ -44,11 +44,21 @@ Looking things up happens straight away. Anything that sends, creates, changes o
 
 **GitHub** signs in there too, with a code. The bots never see that sign-in, and every push still waits for your yes. A `GITHUB_TOKEN` variable in Railway works as well and takes priority.
 
+## Ideas and the Workshop
+
+While you are away, four crews look after the platform itself: Bones (Claude) keeps it solid, Links (ChatGPT) joins things up, Speed (ChatGPT) makes it fly, Look (Grok) makes it beautiful. A shift goes like this: one crew looks around and posts ideas, the other bots vote, the best one is built in a private copy, every test is run, the copy is started once for real, and a different bot checks it. Then it waits for you under **Ideas**.
+
+- **Nothing goes live by itself.** "Put it live" tests once more, sends the update to your GitHub repo's main branch and lets Railway redeploy. "Go back" undoes it.
+- **What they cannot touch:** the lock, your approvals, GitHub access, device links, the Dockerfile, packages, and the Workshop's own limits. Those files are refused by the server, not by a promise.
+- **When:** twice a day by default, only when nobody has the app open, and only while your plans have room. Change or stop it at the bottom of Ideas.
+- **What they read:** which buttons get used, how smooth each screen runs, and errors, with anything that looks like a key or address removed. Never what you typed.
+- It finds its own repo from Railway. If it cannot, choose it on the Ideas screen.
+
 ## The Hub
 
 Your own devices, in one place, where the bots can see them. Open it from the grid or from Settings.
 
-- **Computers** (Mac, Windows, Linux, Raspberry Pi) join with one line you paste once. The line works for 15 minutes and one computer. It installs a small readable script in your home folder that calls out to your OS; nothing on your network is opened. It reports processor, memory, storage, battery and traffic, and can do only a fixed list: show a note, speak, open an https page, volume, screen off, sleep. It cannot run commands or read files. Remove it in the Hub, or run `sh ~/.oddman-hub/link.sh remove`.
+- **Computers** (Mac, Windows, Linux) join with one line you paste once. The line works for 15 minutes and one computer. It installs a small readable script in your home folder that calls out to your OS; nothing on your network is opened. It reports the busiest apps by name, processor, memory, storage, battery and traffic, and can do only a fixed list: show a note, speak, open an https page, volume, screen off, sleep. It cannot run commands or read files. Remove it in the Hub, or run `sh ~/.oddman-hub/link.sh remove`.
 - **Nearby things** (printers, TVs, speakers, other computers on Tailscale) show up by themselves once a computer is linked. They are for looking only.
 - **iPhone** checks in through a Shortcuts automation, because iPhones do not allow a constant link. The card says when it was last heard.
 - **Smart home and appliances** come through Home Assistant, at an https address that works away from home.

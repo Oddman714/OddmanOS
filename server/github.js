@@ -48,6 +48,19 @@ async function remote(repo, branch) {
   if (t.truncated) throw new Error('That repo has too many files to sync safely.');
   return { head: ref.object.sha, tree: commit.tree.sha, files: Object.fromEntries(t.tree.filter((x) => x.type === 'blob').map((x) => [x.path, { sha: x.sha, mode: x.mode }])) };
 }
+// The whole branch as files in memory, for merging what the workshop made with whatever landed in the meantime.
+export async function branchFiles(repo, branch) {
+  okRepo(repo); const r = await remote(repo, branch), res = await gh(`/repos/${repo}/zipball/${r.head}`, { raw: true }), tmp = path.join(dirs.tmp, uid() + '.zip'), out = new Map(); fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()), { mode: 0o600 });
+  try { const z = openZip(tmp); try { for (const e of z.entries) { if (e.dir || e.link) continue; const rel = e.name.split('/').slice(1).join('/'); if (rel && r.files[rel]) out.set(rel, e.data()); } } finally { z.close(); } } finally { fs.rmSync(tmp, { force: true }); }
+  return { head: r.head, files: out };
+}
+export const headOf = async (repo, branch) => (await gh(`/repos/${okRepo(repo)}/git/ref/heads/${okBranch(branch)}`)).object.sha;
+export const deployOf = async (repo, sha) => { const d = (await gh(`/repos/${okRepo(repo)}/deployments?sha=${sha}&per_page=1`))?.[0]; if (!d) return ''; return (await gh(`/repos/${repo}/deployments/${d.id}/statuses?per_page=1`))?.[0]?.state || 'queued'; };
+// Puts the branch back to how an earlier commit looked, as a new commit on top, so nothing is ever erased.
+export async function goBack(repo, branch, from, to, message) {
+  if (await headOf(repo, branch) !== from) throw new Error('Something newer is already on GitHub, so I did not go back.'); const c = await gh(`/repos/${repo}/git/commits/${to}`), n = await gh(`/repos/${repo}/git/commits`, { method: 'POST', body: JSON.stringify({ message, tree: c.tree.sha, parents: [from] }) }); await gh(`/repos/${repo}/git/refs/heads/${okBranch(branch)}`, { method: 'PATCH', body: JSON.stringify({ sha: n.sha, force: false }) }); return n.sha;
+}
+export const shaOf = blobSha;
 export async function pull(room, repo, branch) {
   okRepo(repo); const info = await gh(`/repos/${repo}`); branch = branch || info.default_branch;
   const r = await remote(repo, branch), res = await gh(`/repos/${repo}/zipball/${r.head}`, { raw: true });

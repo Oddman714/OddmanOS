@@ -41,6 +41,11 @@ for (const [t, c, d] of [['runs', 'board', "TEXT DEFAULT ''"], ['rooms', 'autofi
 
 for (const [t, c, d] of [['runs', 'pace', "TEXT DEFAULT ''"], ['flows', 'door', "TEXT DEFAULT ''"], ['flows', 'heard', 'INTEGER DEFAULT 0'], ['flows', 'line', "TEXT DEFAULT '[]'"], ['flowruns', 'input', "TEXT DEFAULT ''"]]) if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
 
+db.exec(`CREATE TABLE IF NOT EXISTS ideas(id TEXT PRIMARY KEY, shift TEXT DEFAULT '', crew TEXT NOT NULL, who TEXT NOT NULL, title TEXT NOT NULL, why TEXT DEFAULT '', plan TEXT DEFAULT '', kind TEXT DEFAULT 'feature', pic TEXT DEFAULT '', votes TEXT DEFAULT '{}', status TEXT DEFAULT 'new', ts INTEGER);
+CREATE TABLE IF NOT EXISTS updates(id TEXT PRIMARY KEY, idea TEXT DEFAULT '', crew TEXT NOT NULL, builder TEXT NOT NULL, checker TEXT DEFAULT '', title TEXT DEFAULT '', notes TEXT DEFAULT '[]', pics TEXT DEFAULT '[]', files TEXT DEFAULT '[]', core TEXT DEFAULT '[]', said TEXT DEFAULT '', status TEXT NOT NULL, before TEXT DEFAULT '', after TEXT DEFAULT '', version TEXT DEFAULT '', ts INTEGER, live INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS signals(day TEXT NOT NULL, k TEXT NOT NULL, n REAL NOT NULL, c INTEGER NOT NULL, PRIMARY KEY(day, k));`);
+for (const [t, c, d] of [['rooms', 'shop', 'INTEGER DEFAULT 0'], ['runs', 'shop', "TEXT DEFAULT ''"]]) if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
+
 const cache = new Map();
 const st = (sql) => { let s = cache.get(sql); if (!s) cache.set(sql, s = db.prepare(sql)); return s; };
 export const all = (sql, ...a) => st(sql).all(...a);
