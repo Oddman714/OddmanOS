@@ -1,10 +1,83 @@
 [
- {"v": "1.17.0", "date": "2026-12-27", "items": [
-  {"title": "The bots look after the place", "notes": ["Crews find, build and test improvements while you are away.", "Everything waits under Ideas until you tap Put it live."], "by": "claude", "crew": "links", "art": "crew"},
-  {"title": "Real 3D devices in your Hub", "notes": ["Drag one to turn it in your hand.", "Each device shows the numbers that matter for what it is."], "by": "claude", "crew": "look", "art": "devices"},
-  {"title": "A Hub that moves", "notes": ["The light flows, changes color and bends to your touch."], "by": "claude", "crew": "look", "art": "light"},
-  {"title": "Tabs in order of conversation", "notes": ["What needs you comes first, then live work, then your latest chats."], "by": "claude", "crew": "links", "art": "tabs"}
- ]},
- {"v": "1.16.0", "date": "2026-12-27", "items": [{"title": "Say hello to the Hub", "notes": ["Your computers, iPhone and smart home, in reach of every bot."], "by": "claude", "crew": "links"}]},
- {"v": "1.15.0", "date": "2026-12-25", "items": [{"title": "Bots trade places as liquid", "notes": ["They melt into each other, and wear the light of the room."], "by": "claude", "crew": "look"}]}
+ {
+  "v": "1.17.0",
+  "date": "2026-12-27",
+  "items": [
+   {
+    "title": "An opening with real depth",
+    "notes": [
+     "He dives down the room, comes back past your face and lands.",
+     "The other three swing out from behind him, and they trade places front to back."
+    ],
+    "by": "claude",
+    "crew": "look"
+   },
+   {
+    "title": "The bots look after the place",
+    "notes": [
+     "Crews find, build and test improvements while you are away.",
+     "Everything waits under Ideas until you tap Put it live."
+    ],
+    "by": "claude",
+    "crew": "links",
+    "art": "crew"
+   },
+   {
+    "title": "Real 3D devices in your Hub",
+    "notes": [
+     "Drag one to turn it in your hand.",
+     "Each device shows the numbers that matter for what it is."
+    ],
+    "by": "claude",
+    "crew": "look",
+    "art": "devices"
+   },
+   {
+    "title": "A Hub that moves",
+    "notes": [
+     "The light flows, changes color and bends to your touch."
+    ],
+    "by": "claude",
+    "crew": "look",
+    "art": "light"
+   },
+   {
+    "title": "Tabs in order of conversation",
+    "notes": [
+     "What needs you comes first, then live work, then your latest chats."
+    ],
+    "by": "claude",
+    "crew": "links",
+    "art": "tabs"
+   }
+  ]
+ },
+ {
+  "v": "1.16.0",
+  "date": "2026-12-27",
+  "items": [
+   {
+    "title": "Say hello to the Hub",
+    "notes": [
+     "Your computers, iPhone and smart home, in reach of every bot."
+    ],
+    "by": "claude",
+    "crew": "links"
+   }
+  ]
+ },
+ {
+  "v": "1.15.0",
+  "date": "2026-12-25",
+  "items": [
+   {
+    "title": "Bots trade places as liquid",
+    "notes": [
+     "They melt into each other, and wear the light of the room."
+    ],
+    "by": "claude",
+    "crew": "look"
+   }
+  ]
+ }
 ]

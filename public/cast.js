@@ -83,16 +83,16 @@ void main(){
   // The trade. The same characters and the same light, plus up to three small ones that are liquid while they travel:
   // they melt out of him, stretch along their path, and melt into him. One scene, so the joins are real.
   const swapIn = (src, a, b, to) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw Error('shader hook ' + a); return src.slice(0, i) + to + src.slice(j + b.length); };
-  const TRADE = [['uniform mat3 Q;\n', '', `uniform mat3 Q;uniform vec4 ta[3],tb[3],bd[4],hitp;uniform vec3 tc[3];\n`],
+  const TRADE = [['uniform mat3 Q;\n', '', `uniform mat3 Q;uniform vec4 ta[3],tb[3],bd[4],hitp,bz;uniform vec3 tc[3],tz;\n`],
     ['vec2 map(vec3 w){', '}', `vec3 tl(vec3 w,vec4 a,vec4 b){vec3 d=w-vec3(a.xy,0.);float s=sqrt(b.z),x=dot(d.xy,b.xy)/b.z,y=dot(d.xy,vec2(-b.y,b.x))*s;d.xy=b.xy*x+vec2(-b.y,b.x)*y;d.z*=s;return d/a.z;}
 float tsd(vec3 w,vec4 a,vec4 b,vec3 c){if(a.z<.01)return 9.;float l=length(w-vec3(a.xy,0.)),far=a.z*.95*max(b.z,1.2);if(l>far+.4)return l-far;vec3 q=tl(w,a,b);float d=shp(c.x,q);if(a.w>0.)d=mix(d,length(q)-.56,a.w);return d*a.z*.84;}
 float hal2(vec3 p,float g){p=rp(p);float r=.95*(.25+.75*g);vec2 q=vec2(length(p.xz)-r,p.y);return length(q*vec2(.42,1.))-.02*g;}
-vec2 map(vec3 w){vec3 p=loc(w);float a=body(p)*scl,b=halo(p)*scl;for(int j=0;j<3;j++){a=smin(a,tsd(w,ta[j],tb[j],tc[j]),max(tc[j].y,.001));if(tc[j].z>.02&&ta[j].z>.01)b=min(b,hal2(tl(w,ta[j],tb[j]),tc[j].z)*ta[j].z);}
- for(int i=0;i<4;i++)if(bd[i].z>.008)a=smin(a,length(w-vec3(bd[i].xy,0.))-bd[i].z,.11);return vec2(min(a,b),a);}`],
+vec2 map(vec3 w){vec3 p=loc(w);float a=body(p)*scl,b=halo(p)*scl;for(int j=0;j<3;j++){vec3 wz=w-vec3(0.,0.,tz[j]);a=smin(a,tsd(wz,ta[j],tb[j],tc[j]),max(tc[j].y,.001));if(tc[j].z>.02&&ta[j].z>.01)b=min(b,hal2(tl(wz,ta[j],tb[j]),tc[j].z)*ta[j].z);}
+ for(int i=0;i<4;i++)if(bd[i].z>.008)a=smin(a,length(w-vec3(bd[i].xy,bz[i]))-bd[i].z,.11);return vec2(min(a,b),a);}`],
     ['if(length(u*.86+rd.xy*3.-pos)>far)', '', `vec2 wp=u*.86+rd.xy*3.;bool nil=length(wp-pos)>far;for(int j=0;j<3;j++)if(ta[j].z>.01&&length(wp-ta[j].xy)<ta[j].z*1.12*max(tb[j].z,1.2)+.12)nil=false;for(int i=0;i<4;i++)if(bd[i].z>.008&&length(wp-bd[i].xy)<bd[i].z+.14)nil=false;\n if(nil)`],
-    ['/*mix*/', '/*xim*/', `float d0=max(body(L)*scl,0.),dj[3],dm=d0;for(int j=0;j<3;j++){dj[j]=9.;if(ta[j].z<.01)continue;dj[j]=tsd(P,ta[j],tb[j],tc[j]);for(int i=0;i<4;i++)if(bd[i].z>.008&&abs(bd[i].w-float(j))<.5)dj[j]=min(dj[j],length(P-vec3(bd[i].xy,0.))-bd[i].z);dj[j]=max(dj[j],0.);dm=min(dm,dj[j]);}
+    ['/*mix*/', '/*xim*/', `float d0=max(body(L)*scl,0.),dj[3],dm=d0;for(int j=0;j<3;j++){dj[j]=9.;if(ta[j].z<.01)continue;dj[j]=tsd(P-vec3(0.,0.,tz[j]),ta[j],tb[j],tc[j]);for(int i=0;i<4;i++)if(bd[i].z>.008&&abs(bd[i].w-float(j))<.5)dj[j]=min(dj[j],length(P-vec3(bd[i].xy,bz[i]))-bd[i].z);dj[j]=max(dj[j],0.);dm=min(dm,dj[j]);}
  float wh=exp((dm-d0)*24.);if(m>0.||hitp.z>0.){pal(ib,A2,B2,C2,F2);float r=length(P.xy-hitp.xy)+.055*sin(P.x*9.+t*6.)+.045*sin(P.y*11.-t*7.+P.z*5.),k=smoothstep(.09,-.09,r-hitp.z);A=mix(A,A2,k);B=mix(B,B2,k);C=mix(C,C2,k);F=mix(F,F2,k);met=mix(met,ib<.5?1.:0.,k);}
- float ws=wh,best=wh;A*=wh;B*=wh;C*=wh;F*=wh;met*=wh;L*=wh;for(int j=0;j<3;j++){if(ta[j].z<.01)continue;float wj=exp((dm-dj[j])*24.);if(wj<.002)continue;gk+=(1./ta[j].z-1.)*wj;vec3 q=tl(P,ta[j],tb[j]);pal(tc[j].x,A2,B2,C2,F2);A+=A2*wj;B+=B2*wj;C+=C2*wj;F+=F2*wj;met+=(tc[j].x<.5?1.:0.)*wj;L+=q*wj;ws+=wj;
+ float ws=wh,best=wh;A*=wh;B*=wh;C*=wh;F*=wh;met*=wh;L*=wh;for(int j=0;j<3;j++){if(ta[j].z<.01)continue;float wj=exp((dm-dj[j])*24.);if(wj<.002)continue;gk+=(1./ta[j].z-1.)*wj;vec3 q=tl(P-vec3(0.,0.,tz[j]),ta[j],tb[j]);pal(tc[j].x,A2,B2,C2,F2);A+=A2*wj;B+=B2*wj;C+=C2*wj;F+=F2*wj;met+=(tc[j].x<.5?1.:0.)*wj;L+=q*wj;ws+=wj;
   if(wj>best){best=wj;fL=q;gz=tb[j].xy*min(1.,(tb[j].z-1.)*3.)*.8;ld=vec2(tb[j].w);id=tc[j].x;op=smoothstep(.5,.95,wj)*step(.02,tb[j].w);pxl=px/ta[j].z;}}
  ws=max(ws,1e-4);gk=1.+(gk-1.)/ws;A/=ws;B/=ws;C/=ws;F/=ws;met/=ws;L/=ws;`],
     ['/*isr*/', '/*rsi*/', 'map(P).x<map(P).y-1e-5'],
@@ -334,6 +334,7 @@ vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(
   const bez = (P, u) => { const v = 1 - u; return [0, 1].map((i) => v * v * v * P[0][i] + 3 * v * v * u * P[1][i] + 3 * v * u * u * P[2][i] + u * u * u * P[3][i]); }, cl = (x) => min(1, max(0, x));
   // Everything is measured from the middle of his box, in the units he is drawn in, whatever way the box is drifting at that moment.
   class Trade {
+    // They move through the room, not across it: `Z` says how near one is, from -1 far behind him to 1 right at the glass.
     constructor(r, list, many) {
       const box = star.closest('.heroBox'), pull = star.closest('.pull'), b = box.getBoundingClientRect(), m = new DOMMatrix(getComputedStyle(box).transform); Object.assign(this, { r, many, box, s: 0, rate: 1, W: box.offsetWidth, C: [b.x + b.width / 2 - m.e, b.y + b.height / 2 - m.f] });
       this.T = list.map((x) => ({ ...x, size: x.p.c.offsetWidth / this.W * (x.id === 'o' ? 1.08 : 1.32), done: false })); const low = max(...this.T.map((x) => { const q = x.p.c.getBoundingClientRect(); return q.bottom; })), st = box.parentElement.getBoundingClientRect(), wide = min(st.width, 560);
@@ -343,7 +344,7 @@ vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(
     }
     spot(p) { const q = p.mv.getBoundingClientRect(), m = new DOMMatrix(getComputedStyle(this.box).transform), x = q.x + q.width / 2 - this.C[0] - m.e, y = q.y + q.height / 2 - this.C[1] - m.f, l = m.a * m.d - m.b * m.c || 1; return [(m.d * x - m.c * y) / l * UNIT / this.W, -(m.a * y - m.b * x) / l * UNIT / this.W]; }
     // where one of them is at a given moment, how far along, and how big
-    path(x, s) { const u = cl((s - x.t0) / (x.t1 - x.t0)), e = x.way < 0 ? u * u * (1.9 - .9 * u) : u * (.55 + .45 * u); return [...bez(x.P(), e), u]; }
+    path(x, s) { const u = cl((s - x.t0) / (x.t1 - x.t0)), e = x.way < 0 ? u * u * (1.9 - .9 * u) : u * (.55 + .45 * u); return [...bez(x.P(), e), u, x.Z ? x.Z(u) : 0]; }
     pose(o, r) {
       const s = this.s, inn = this.T[0], [dx, dy] = inn.at, l = Math.hypot(dx, dy) || 1, k = 1 - sm(HIT - .02, HIT + .1, s); // he sees it coming, braces, and shuts his eyes
       o.ex = dx / l * k; o.ey = max(-1, dy / l * 1.1) * k; o.yaw += dx * .22 * k; o.pitch += .16 * k; o.wide += .9 * bell(s / HIT); o.sq += .26 * sm(.10, HIT, s) * k; r.m = sm(HIT + .02, HIT + .36, s); o.lid = s < HIT + .22 ? 1 - sm(HIT - .07, HIT, s) : sm(HIT + .30, HIT + .40, s); o.lidR = 1; o.glow += .9 * bell((s - HIT) / .5); o.drops = 0; o.spin += 8 * bell(s / .9);
@@ -351,17 +352,17 @@ vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(
     }
     ring(r) { r.ringTo = r.bot === 'o' ? 1 - sm(.02, HIT - .06, this.s) : r.to === 'o' ? sm(HIT + .26, HIT + .42, this.s) : 0; }
     frame(U, r) {
-      const g = tg, s = this.s, ta = new Float32Array(12), tb = new Float32Array(12), tc = new Float32Array(9), bd = new Float32Array(16); let nb = 0;
+      const g = tg, s = this.s, ta = new Float32Array(12), tb = new Float32Array(12), tc = new Float32Array(9), bd = new Float32Array(16), tz = new Float32Array(3), bz = new Float32Array(4); let nb = 0;
       this.T.forEach((x, i) => {
         tb.set([0, 1, 1, 1], i * 4); tc.set([IDS.indexOf(x.id), .001, 0], i * 3); if (x.done || (x.way > 0 && s < x.t0)) return; if (x.way > 0) x.at = this.spot(x.p); const a = this.path(x, s), b = this.path(x, s - .012), u = a[2], vx = (a[0] - b[0]) / .012, vy = (a[1] - b[1]) / .012, v = Math.hypot(vx, vy);
-        let size = x.size, round, lid, melt, g_ = 0; const st = 1 + min(.62, v * .085) * (x.way < 0 ? sm(0, .12, u) : 1 - sm(.93, 1, u) * .5);
+        let size = x.size, round, lid, melt, g_ = 0; const near = (z) => 1 / (1 - z * .46), st = 1 + min(this.many ? .26 : .62, v * (this.many ? .05 : .085)) * (x.way < 0 ? sm(0, .12, u) : 1 - sm(.93, 1, u) * .5);
         if (x.way < 0) { const gone = sm(x.t1, x.t1 + .16, s); if (gone >= 1) { x.done = true; return; } size *= (1 + .18 * bell(u)) * (1 - gone * .7); round = sm(.04, .34, u) * .9; lid = 1 - sm(.80, 1, u); melt = .30 * sm(.5, 1, u); if (x.id === 'o') g_ = 1 - sm(0, .3, u); }
-        else { size *= mix(.62, 1, sm(0, .55, u)); round = 1 - sm(.55, .92, u); lid = sm(.42, .62, u); melt = .36 * (1 - sm(.34, .62, u)) + .001; if (x.id === 'o') g_ = sm(.80, 1, u); }
-        const d = v > .05 ? [vx / v, vy / v] : [0, 1]; ta.set([a[0], a[1], size, round], i * 4); tb.set([d[0], d[1], st, lid], i * 4); tc.set([IDS.indexOf(x.id), melt, g_], i * 3);
-        for (const [lag, rad] of this.many ? [[.075, .2]] : [[.06, .26], [.1, .16]]) { if (nb > 3) break; const q = this.path(x, s - lag), on = sm(.10, .3, q[2]) * (x.way > 0 ? 1 - sm(.80, .97, u) : 1 - sm(x.t1 + .02, x.t1 + .12, s)); if (on > .02) bd.set([q[0], q[1], size * rad * on, i], nb * 4); nb++; }
+        else { size *= mix(.62, 1, sm(0, .55, u)); round = 1 - sm(.55, .92, u); lid = sm(.42, .62, u); melt = (this.many ? .03 : .36) * (1 - sm(.34, .62, u)) + .001; if (x.id === 'o') g_ = sm(.80, 1, u); }
+        const d = v > .05 ? [vx / v, vy / v] : [0, 1]; size *= near(a[3]); tz[i] = a[3] * .85; ta.set([a[0], a[1], size, round], i * 4); tb.set([d[0], d[1], st, lid], i * 4); tc.set([IDS.indexOf(x.id), melt, g_], i * 3);
+        for (const [lag, rad] of this.many ? [] : [[.05, .26], [.085, .16]]) { if (nb > 3) break; const q = this.path(x, s - lag), on = sm(.10, .3, q[2]) * (x.way > 0 ? 1 - sm(.80, .97, u) : 1 - sm(x.t1 + .02, x.t1 + .12, s)); if (on > .02) bd.set([q[0], q[1], size * rad * on, i], nb * 4); bz[nb] = q[3] * .85; nb++; }
       });
       const k = this.q, w = this.W * k, X = -this.fit[0] * k - w / 2, Y = tv.height - (-this.fit[1] * k + w / 2); g.viewport(0, 0, tv.width, tv.height); g.clear(g.COLOR_BUFFER_BIT); r.uniforms(g, U, [X, Y, w, w], false);
-      g.uniform4fv(U.ta, ta); g.uniform4fv(U.tb, tb); g.uniform4fv(U.bd, bd); g.uniform3fv(U.tc, tc); const e = this.many ? null : this.entry; g.uniform4f(U.hitp, e ? r.sp.x.v + e[0] : 0, e ? r.sp.y.v + e[1] : 0, this.many ? 0 : 2.5 * sm(HIT - .03, HIT + .34, s), 0); g.drawArrays(g.TRIANGLES, 0, 3);
+      g.uniform4fv(U.ta, ta); g.uniform4fv(U.tb, tb); g.uniform4fv(U.bd, bd); g.uniform3fv(U.tz, tz); g.uniform4fv(U.bz, bz); g.uniform3fv(U.tc, tc); const e = this.many ? null : this.entry; g.uniform4f(U.hitp, e ? r.sp.x.v + e[0] : 0, e ? r.sp.y.v + e[1] : 0, this.many ? 0 : 2.5 * sm(HIT - .03, HIT + .34, s), 0); g.drawArrays(g.TRIANGLES, 0, 3);
     }
   }
   const HIT = .34, mix = (a, b, k) => a + (b - a) * k;
@@ -380,13 +381,15 @@ vec4 A=.5*(texture2D(s,u+g*(1./3.-.5))+texture2D(s,u+g*(2./3.-.5))),B=A*.5+.25*(
   // Called just before the row changes hands, while everyone is still where they were.
   function swapFor(c) {
     const B = c.dataset.bot; if (trade || !tp_ || !full || !live || !cv || lost || flying || env.calm || !c.dataset.liquid || !c.closest('.stage')) return; const r = rig(c), A = r.bot; if (A === B || r.to) return; const t = team(), from = t.find((p) => p.bot === B), to = t.find((p) => p.c.dataset.bot === A); if (!from || !to) return;
-    t.forEach((p) => { p.quiet = true; }); const T = trade = new Trade(r, [{ p: from, id: B, way: -1, t0: .03, t1: HIT }, { p: to, id: A, way: 1, t0: HIT - .02, t1: HIT + .46 }]), [i, o] = T.T; T.A = A; T.B = B; T.end = HIT + .46; i.at = [...i.at]; const side = T.side = abs(i.at[0]) > .15 ? Math.sign(i.at[0]) : random() < .5 ? 1 : -1; T.entry = [side * .60, -.50];
+    t.forEach((p) => { p.quiet = true; }); const T = trade = new Trade(r, [{ p: from, id: B, way: -1, t0: .03, t1: HIT, Z: (u) => .95 * Math.pow(bell(Math.min(1, u * .86)), .9) }, { p: to, id: A, way: 1, t0: HIT - .02, t1: HIT + .54, Z: (u) => -.95 * bell(u / .62) + .72 * bell((u - .50) / .5) }]), [i, o] = T.T; T.A = A; T.B = B; T.end = HIT + .54; i.at = [...i.at]; const side = T.side = abs(i.at[0]) > .15 ? Math.sign(i.at[0]) : random() < .5 ? 1 : -1; T.entry = [side * .60, -.50];
     i.P = () => { const p = r.sp, h = [p.x.v + side * .24, p.y.v - .30]; return [i.at, [i.at[0] + side * .34, i.at[1] + .55], [side * 1.02, -.62], h]; }; const same = from === to; o.P = () => { const p = r.sp, d = o.at; return [[p.x.v - side * .12, p.y.v - .10], [p.x.v - side * (same ? 2.1 : 1.15), p.y.v + (same ? .10 : -.10)], same ? [d[0] - side * 1.5, d[1] + .62] : [d[0] - side * .52, d[1] + 1.05], d]; };
     r.clips = []; r.to = B; r.m = 0; r.tr = T; c._bot = B; from.pl.style.opacity = 0; const was = t.find((p) => p.bot === 'o'), now = t.find((p) => p.c.dataset.bot === 'o'); // when O was sitting in the row, he hops along to the free place
     if (was && now && was !== now && A !== 'o' && B !== 'o') { const a = was.c.getBoundingClientRect(), b = now.c.getBoundingClientRect(), dx = a.x - b.x, F = film(30, 560, (k) => { const e = sm(0, 1, k); return `translate(${fx2(dx * (1 - e))}px,${fx2(-46 * bell(k))}px) rotate(${fx2(Math.sign(-dx) * 20 * sin(k * PI * 2) * (1 - k))}deg)`; }); from.pl.style.opacity = ''; now.pl.animate(F.frames, { duration: F.ms, delay: 170, easing: 'linear', fill: 'backwards' }); setTimeout(() => now.act('boing'), 700); }
   }
   // Home from the front door: the three melt out of him and drop into their places.
-  function pour(c) { if (!tp_ || trade || flying || env.calm || lost || !cv || star !== c || !c.closest('.stage')) return false; const t = team(); if (t.length !== 3) return false; const r = rig(c), T = trade = new Trade(r, t.map((p, i) => ({ p, id: p.bot, way: 1, t0: .02 + [0, .09, .18][i], t1: .56 + [0, .09, .18][i] })), true); r.tr = T; T.end = .75; T.T.forEach((x, i) => { const k = [-1, .001, 1][i]; x.P = () => { const p = r.sp, d = x.at; return [[p.x.v + k * .12, p.y.v - .10], [p.x.v + k * .95, p.y.v - (k > .5 || k < -.5 ? .02 : .75)], [d[0] + k * .16, d[1] + .85], d]; }; }); return true; }
+  function pour(c) { if (!tp_ || trade || flying || env.calm || lost || !cv || star !== c || !c.closest('.stage')) return false; const t = team(); if (t.length !== 3) return false; const r = rig(c), T = trade = new Trade(r, t.map((p, i) => ({ p, id: p.bot, way: 1, t0: .03 + [0, .10, .05][i], t1: .66 + [0, .10, .05][i], Z: i === 1 ? (u) => -.9 * bell(u / .44) + .95 * bell((u - .30) / .70) : (u) => -.9 * bell(u / .56) + .80 * bell((u - .40) / .60) })), true); r.tr = T; T.end = .80;
+    // Two swing out from behind him, one on each side, and one comes over the front. All three pass close to the glass and settle back into the row.
+    T.T.forEach((x, i) => { const k = [-1, 0, 1][i]; x.P = () => { const p = r.sp, d = x.at; return k ? [[p.x.v + k * .05, p.y.v], [p.x.v + k * 1.55, p.y.v + .62], [d[0] + k * .30, d[1] + 1.10], d] : [[p.x.v, p.y.v - .05], [p.x.v + .02, p.y.v - 1.15], [d[0], d[1] + .30], d]; }; }); return true; }
   const STEPS = [340, 430, 540, 640]; let level = 2, seen = [], wait = 0, tried = false;
   const pace = (raw, now) => { if (raw > .15 || now < wait) { seen.length = 0; return; } seen.push(raw); if (seen.length < 50) return; const a = seen.sort((x, y) => x - y), mid = a[25], high = a[44]; seen = []; wait = now + 1200; const to = high < .0185 ? level + 1 : mid > .0205 && !tried ? level - 1 : level; if (to > 3 || to < 0 || to === level) return; if (to > level) { if (climbed > 1) return; climbed++; } else if (level === 1) tried = true; level = to; size(); }; let climbed = 0;
   let r0; const rig0 = () => r0 ||= new Rig('o');
