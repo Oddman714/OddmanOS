@@ -1,13 +1,13 @@
 [
  {
-  "v": "1.18.1",
+  "v": "1.18.2",
   "date": "2026-12-27",
   "items": [
    {
-    "title": "A direct line to your Grok Bot",
+    "title": "Your Grok Bot connects itself",
     "notes": [
-     "Paste one key, pick your bot by name, and it answers in rooms.",
-     "No routine or webhook in between. Set it up under Connections."
+     "Copy one message, send it to your bot, and it does the rest.",
+     "No key to make. It can put pictures in the chat too."
     ],
     "by": "claude",
     "crew": "links",

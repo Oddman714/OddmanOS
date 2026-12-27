@@ -27,6 +27,7 @@ const moonRun = (r) => r.engine === 'grok' && (!grokbot.on() || r.side === 'moon
 
 /* ---------- messages ---------- */
 const row = (m) => m && ({ ...m, meta: JSON.parse(m.meta), rx: banter.on(m.id) });
+grokbot.io.late = (room, text) => { if (one('SELECT id FROM rooms WHERE id=?', room)) say(room, 'grok', text, { meta: { bot: true } }); }; // the sun answering after the moon stepped in
 export function say(room, who, text, { kind = 'chat', meta = {} } = {}) {
   const ts = Date.now(), r = run('INSERT INTO messages(room,who,kind,text,meta,ts) VALUES(?,?,?,?,?,?)', room, who, kind, text, JSON.stringify(meta), ts), id = Number(r.lastInsertRowid);
   run('UPDATE rooms SET updated=? WHERE id=?', ts, room);
@@ -113,7 +114,7 @@ function glance(r) {
 }
 export const when = (t) => new Date(t).toLocaleString('en-US', { timeZone: kv.get('tz', 'America/New_York'), ...(t - Date.now() > 20 * 36e5 ? { weekday: 'long' } : {}), hour: 'numeric', minute: '2-digit' });
 function brief(r, seen, fresh) {
-  const rows = all("SELECT * FROM messages WHERE room=? AND id>? AND kind IN ('chat','pass','file','note') ORDER BY id DESC LIMIT ?", r.room, seen, fresh ? 30 : 40).reverse().map(row).filter((m) => m.who !== r.engine || fresh || (r.engine === 'grok' && byBot(m) === moonRun(r)));
+  const rows = all("SELECT * FROM messages WHERE room=? AND id>? AND kind IN ('chat','pass','file','note') ORDER BY id DESC LIMIT ?", r.room, seen, fresh ? 30 : 40).reverse().map(row).filter((m) => m.who !== r.engine || fresh || byBot(m));
   const talk = rows.map(line).join('\n').slice(-16000), last = one("SELECT max(ended) AS t FROM runs WHERE room=? AND engine=? AND peek=0 AND status<>'queued'", r.room, r.engine)?.t || 0;
   const felt = fresh ? '' : all('SELECT x.who, x.emoji, m.id, m.text FROM reactions x JOIN messages m ON m.id=x.message WHERE m.room=? AND m.who=? AND x.ts>? ORDER BY x.ts DESC LIMIT 8', r.room, r.engine, last).map((x) => `${NAMES[x.who] || x.who} reacted ${x.emoji} to your #${x.id}: "${x.text.replace(/\s+/g, ' ').slice(0, 90)}"`).join('\n');
   const twin = r.engine === 'grok' && grokbot.on() && eng.status.grok.direct ? [moonRun(r) ? 'Grok Bot (your other half, the sun: it leads, pass_to grok)' : `Grok (your other half, the moon: quick looks, pass_to moon${eng.resting('grok', 'moon') ? `, resting until ${when(eng.resting('grok', 'moon'))}` : ''})`] : [], mates = [...ENGINES.filter((e) => e !== r.engine).map((e) => `${NAMES[e]} (${!eng.status[e].on ? 'not signed in' : eng.resting(e) ? `at its plan limit until ${when(eng.resting(e))}` : 'here'})`), ...twin].join(', ');
@@ -137,21 +138,21 @@ async function start(r, aside) {
     const L = live.get(r.id), beat = () => emit('live', { id: r.id, room: r.room, engine: r.engine, text: L.text.slice(-6000), tool: L.tool, steps: L.steps.slice(-4).map((s) => s[0]), count: L.steps.length }), h = eng.turn(r.engine, { id: r.id, prompt: `${brief(r, 0, true)}\n\nA teammate is working in the shared folder right now, so answer from what you know, the files as they are and the web. Do not change any files.`, peek: true, cwd, images: [], token, model: r.model || '' }, { text(t) { L.text = t; beat(); }, tool(t) { L.tool = t; if (L.steps.length < 60) L.steps.push([t, Date.now(), 1]); beat(); }, limit() {} }), cap = setTimeout(() => h.stop(), 6 * 6e4); L.stop = h.stop; if (L.cancel) h.stop(); const out = await h.done; clearTimeout(cap); tokens.delete(token); return finish(r, out);
   }
   const before = await ws.snapshot(r.room, `Before ${NAMES[r.engine]}`); run('UPDATE runs SET snap=? WHERE id=?', before, r.id);
-  const desk = () => r.engine === 'grok' && !moonRun(r) && !away && grokbot.direct() ? 'sun' : r.engine; let away = false, ses = one('SELECT * FROM sessions WHERE room=? AND engine=?', r.room, desk()), out; if (desk() === 'sun' && ses && ses.sid !== grokbot.direct().id) ses = null;
-  const top = one('SELECT max(id) AS m FROM messages WHERE room=?', r.room).m || 0, images = JSON.parse(r.files).filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f)).map((f) => path.join(cwd, f));
+  let ses = one('SELECT * FROM sessions WHERE room=? AND engine=?', r.room, r.engine), out;
+  let away = false; const top = one('SELECT max(id) AS m FROM messages WHERE room=?', r.room).m || 0, images = JSON.parse(r.files).filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f)).map((f) => path.join(cwd, f));
   for (let k = 0; k < 2; k++) {
     if (live.get(r.id)?.cancel) { out = { stopped: true }; break; }
     let last = 0; const L = live.get(r.id), beat = (f) => { const n = Date.now(); if (f || n - last > 90) { last = n; emit('live', { id: r.id, room: r.room, engine: r.engine, text: L.text.slice(-6000), tool: L.tool, steps: L.steps.slice(-4).map((s) => s[0]), count: L.steps.length }); } };
     const viaBot = r.engine === 'grok' && !moonRun(r) && !away, model = r.model || (r.voice && r.engine === 'claude' ? 'sonnet' : '');
-    const viaLine = onLine && !viaBot && lines.ready(r.engine, r.room), h = (viaLine ? (a, b) => lines.turn(r.engine, { ...a, room: r.room }, b) : viaBot ? (a, b) => grokbot.turn({ ...a, ...(desk() === 'sun' ? { prompt: brief(r, ses?.seen || 0, !ses), fresh: !ses } : { prompt: brief(r, 0, true) }), ctx: tokens.get(token) }, b) : (a, b) => eng.turn(r.engine, a, b))({ id: r.id, prompt: viaBot ? '' : brief(r, ses?.seen || 0, !ses), model, pace: r.pace, sid: ses?.sid, cwd, images, token }, { text: (t) => { L.text = t; L.tool = ''; beat(); }, tool: (t) => { L.tool = t; const p = L.steps[L.steps.length - 1]; if (p?.[0] === t) p[2]++; else if (L.steps.length < 200) L.steps.push([t, Date.now(), 1]); beat(true); }, limit: (i) => { if (i) plans.later(); } });
+    const viaLine = onLine && !viaBot && lines.ready(r.engine, r.room), h = (viaLine ? (a, b) => lines.turn(r.engine, { ...a, room: r.room }, b) : viaBot ? (a, b) => grokbot.turn({ ...a, prompt: brief(r, 0, true), ctx: tokens.get(token) }, b) : (a, b) => eng.turn(r.engine, a, b))({ id: r.id, prompt: viaBot ? '' : brief(r, ses?.seen || 0, !ses), model, pace: r.pace, sid: ses?.sid, cwd, images, token }, { text: (t) => { L.text = t; L.tool = ''; beat(); }, tool: (t) => { L.tool = t; const p = L.steps[L.steps.length - 1]; if (p?.[0] === t) p[2]++; else if (L.steps.length < 200) L.steps.push([t, Date.now(), 1]); beat(true); }, limit: (i) => { if (i) plans.later(); } });
     L.stop = h.stop; if (L.cancel) h.stop(); out = await h.done; if (viaBot && out.text) out.bot = true;
-    if (out.away && eng.status.grok.direct) { away = true; ses = one('SELECT * FROM sessions WHERE room=? AND engine=?', r.room, r.engine); say(r.room, 'o', `${out.error} Grok is stepping in from the moon.`, { kind: 'note' }); k--; continue; }
+    if (out.away && eng.status.grok.direct) { away = true; say(r.room, 'o', `${out.error} Grok is stepping in from the moon.`, { kind: 'note' }); k--; continue; }
     if (out.dropped && !out.stopped) { L.text = ''; if (k === 0) continue; }
     if (out.lost && ses) { run('DELETE FROM sessions WHERE room=? AND engine=?', r.room, r.engine); ses = null; L.text = ''; continue; }
     break;
   }
   const ctx = tokens.get(token); tokens.delete(token); plans.later();
-  if (out.sid && !out.lost) run('INSERT INTO sessions(room,engine,sid,seen) VALUES(?,?,?,?) ON CONFLICT(room,engine) DO UPDATE SET sid=excluded.sid, seen=excluded.seen', r.room, desk(), out.sid, out.error && !out.text ? ses?.seen || 0 : top);
+  if (out.sid && !out.lost) run('INSERT INTO sessions(room,engine,sid,seen) VALUES(?,?,?,?) ON CONFLICT(room,engine) DO UPDATE SET sid=excluded.sid, seen=excluded.seen', r.room, r.engine, out.sid, out.error && !out.text ? ses?.seen || 0 : top);
   for (const f of eng.strays(r.engine, t0)) { try { const b = fs.readFileSync(f); if (!ws.list(r.room, 400).some((x) => x.size === b.length && x.ts >= t0 - 1000 && fs.readFileSync(ws.safe(r.room, x.path)).equals(b))) ws.put(r.room, ws.unique(r.room, path.join('art', path.basename(f))), b); } catch (e) { console.error('art', e.message); } }
   const after = await ws.snapshot(r.room, `${NAMES[r.engine]}: ${r.title}`), diff = await ws.changed(r.room, before, after);
   finish(r, { ...out, opened: ctx?.opened }, { before, after, diff });

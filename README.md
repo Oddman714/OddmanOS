@@ -73,11 +73,9 @@ Pin pictures you love on the Ideas screen, with a word on why. They stay on your
 Grok has two sides. **Grok Bot is the sun** and leads once it is plugged in. **Grok is the moon**, the quick command-line one. It works in the background, and you can tap it or write `@moon` even while another bot is busy in the same room. There it reads and answers but does not change files. `@grok` goes to whichever side leads. Until the sun is plugged in it sleeps, and the moon does everything.
 
 
-The Grok sign-in in Engines uses Grok's official command-line tool, which is the moon. To plug in the sun, open **Connections, Plug in my Grok Bot**, make a personal key at grok.com/dashboard/api-keys with the "Run agents" and "Sign in" permissions, paste it, and pick your bot.
+The Grok sign-in in Engines uses Grok's official command-line tool, which is the moon. To plug in the sun, open **Connections, Plug in my Grok Bot**, copy the message and send it to your bot. It opens the steps on your server, makes a routine called "Oddman OS" with a webhook trigger, and hands the routine's address and key to the app itself. The steps only open for an hour after you copy the message.
 
-That opens a direct line (`server/botline.js`): messages go into the bot's own main conversation and its answer is followed as it is written. The bot remembers, so it only hears what is new in a room. One message goes at a time, nothing is ever sent twice, and Stop really stops it. The key stays on your server and is only sent to Grok. Keys expire, and the page says so when it happens. Grok does not document this line, so it can change; if it does, the moon steps in and Connections says why.
-
-Reaching your project files is optional: the page gives you one message to send your bot, which adds a private connector. Each job carries a one-time ticket, and the connector does nothing without an open one. The older way, a routine with a webhook, is still there under "The older way". Quick glances and voice calls use the moon.
+From then on each message wakes that routine, and the bot sends its answer, progress and files back with plain web requests. Each job carries a one-time ticket, and nothing works without an open one. The key can only start that one routine. If the bot takes too long, the moon steps in, and the bot's own answer still lands in the room when it comes. If your bot cannot see its routine's key, use "Paste them myself". Quick glances and voice calls use the moon.
 
 ## The group chat
 

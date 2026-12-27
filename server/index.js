@@ -51,7 +51,7 @@ const api = {
   'POST /stop': (q, b) => { brain.stop(b.id); return {}; },
   'POST /retry': (q, b) => ({ id: brain.retry(b.id) }),
   'POST /react': (q, b) => brain.react(b.id, 'you', b.emoji), 'POST /weigh': (q, b) => brain.weigh(b.id), 'POST /talk': (q, b) => { brain.setTalk(b.room, b.on); return {}; },
-  'POST /grokbot': (q, b) => grokbot.save(b), 'POST /grokbot/key': (q, b) => grokbot.plug(b), 'POST /grokbot/pick': (q, b) => grokbot.pick(b), 'POST /grokbot/test': () => grokbot.test(), 'POST /grokbot/drop': () => { grokbot.drop(); return {}; },
+  'POST /grokbot': (q, b) => grokbot.save(b), 'POST /grokbot/pair': () => grokbot.pair(), 'POST /grokbot/test': () => grokbot.test(), 'POST /grokbot/drop': () => { grokbot.drop(); return {}; },
   'POST /github/login': () => github.signIn(), 'POST /github/cancel': () => { github.signStop(); return {}; }, 'POST /github/logout': () => { github.signOut(); return {}; },
   'POST /voice/warm': (q, b) => { if (b.room) { const r = brain.room(b.room); for (const e of cfg.ENGINES) if ((b.who === 'o' || !b.who || b.who === e) && eng.status[e].direct && !eng.resting(e)) lines.dial(e, r.id, one('SELECT sid FROM sessions WHERE room=? AND engine=?', r.id, e)?.sid || '').catch(() => {}); } return voice.warm(); }, 'POST /voice/end': (q, b) => { lines.hang(String(b.room || '')); return {}; },
   'POST /plans': async () => { await plans.readAll(15000); return {}; }, 'POST /solo': (q, b) => { budget.setRules(b); emit('refresh', 'solo'); return {}; }, 'POST /board/stop': (q, b) => { lead.halt(String(b.id)); return {}; },
@@ -115,6 +115,17 @@ async function mcpHttp(req, res, ctx) {
 }
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Permissions-Policy': 'camera=(), geolocation=(), microphone=(self)', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" };
 
+// Where his Grok Bot connects itself and brings its answers, with plain web requests.
+async function grokDesk(req, res, what, id, u) {
+  const out = (t, s = 200) => { const b = Buffer.from(t.endsWith('\n') ? t : t + '\n'); res.writeHead(s, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': b.length }); res.end(b); }, post = req.method === 'POST';
+  if (what === 'setup' && !post) return out(grokbot.steps()); if (what === 'connect' && post) { const f = new URLSearchParams((await raw(req, 2e4)).toString('utf8')); return out(await grokbot.connect(Object.fromEntries(f))); }
+  const t = grokbot.tickets.get(id), closed = () => out('That ticket is closed. There is nothing to do.', 410);
+  if (what === 'reply' && post) { const s = (await raw(req, 4e5)).toString('utf8').trim().slice(0, 40000); if (!s) return out('That answer was empty. Send it again.', 400); if (t) { t.reply(s); return out('Delivered.'); } const room = grokbot.late.get(id); if (!room) return closed(); grokbot.late.delete(id); grokbot.io.late(room, s); return out('Delivered.'); }
+  if (!t) return closed(); t.alive(); if (what === 'progress' && post) { t.progress((await raw(req, 4000)).toString('utf8').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Working'); return out('Shown.'); } if (!t.room) return out('This is only a connection test. Send your answer to reply_to.', 400);
+  if (what === 'file' && post) { const n = path.basename(String(u.searchParams.get('name') || '').replace(/[\\/]/g, '_')).replace(/[^\p{L}\p{N}._ -]/gu, '_').replace(/^\.+/, '').slice(0, 80); if (!/\.\w{2,5}$/.test(n)) return out('Add a name with an ending, like ?name=cover.png', 400); const b = await raw(req, 25e6); if (!b.length) return out('That file was empty.', 400); return out(`Added ${ws.put(t.room, ws.unique(t.room, n), b)} to the chat.`); }
+  if (what === 'tools') { const ctx = { ext: true, engine: 'grok' }, list = (await mcp.rpc(ctx, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).result.tools.filter((x) => !['reply', 'progress'].includes(x.name)); if (!post) return out(`Send JSON to this same address, like: curl -sS -H 'Content-Type: application/json' -d '{"tool":"files"}' ADDRESS\n\n${list.map((x) => `${x.name}: ${x.description} ${JSON.stringify(Object.fromEntries(Object.entries(x.inputSchema.properties).filter(([k]) => k !== 'ticket').map(([k, v]) => [k, `${v.type}${x.inputSchema.required.includes(k) ? '' : ', optional'}`])))}`).join('\n')}`); const b = await body(req, 5e6), { tool, ...rest } = b, r = await mcp.rpc(ctx, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: String(tool || ''), arguments: { ...(b.arguments || rest), ticket: id } } }); return r.error ? out(`There is no tool called ${String(tool).slice(0, 40)}.`, 400) : out(r.result.content.map((x) => x.text || `(a picture, ${x.mimeType})`).join('\n')); }
+  return out('There is nothing here.', 404);
+}
 async function handle(req, res) {
   const u = new URL(req.url, 'http://x'), p = u.pathname;
   if (p === '/health') return json(res, { ok: true });
@@ -129,6 +140,7 @@ async function handle(req, res) {
   }
   let m;
   if ((m = /^\/mcp\/g\/([0-9a-f]{48})$/.exec(p)) && eq(m[1], secret('grokbot-link'))) return mcpHttp(req, res, { ext: true, engine: 'grok' });
+  if ((m = /^\/g\/([0-9a-f]{48})\/(setup|connect|reply|progress|file|tools)(?:\/([\w]{8,40}))?$/.exec(p)) && eq(m[1], secret('grokbot-link'))) return grokDesk(req, res, m[2], m[3] || '', u);
   if ((m = /^\/mcp\/x\/([0-9a-f]{48})$/.exec(p)) && eq(m[1], secret('bridge'))) return mcpHttp(req, res, {});
   if ((m = /^\/in\/([0-9a-f]{48})$/.exec(p)) && req.method === 'POST' && eq(m[1], secret('bridge'))) {
     const b = await arrived(req, u); await ready; const id = (b.room && one('SELECT id FROM rooms WHERE archived=0 AND (id=? OR lower(title)=lower(?))', String(b.room), String(b.room))?.id) || one("SELECT id FROM rooms WHERE title='Inbox' AND archived=0")?.id || brain.createRoom('Inbox');
