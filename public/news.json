@@ -1,5 +1,21 @@
 [
  {
+  "v": "1.18.1",
+  "date": "2026-12-27",
+  "items": [
+   {
+    "title": "A direct line to your Grok Bot",
+    "notes": [
+     "Paste one key, pick your bot by name, and it answers in rooms.",
+     "No routine or webhook in between. Set it up under Connections."
+    ],
+    "by": "claude",
+    "crew": "links",
+    "art": "sky"
+   }
+  ]
+ },
+ {
   "v": "1.18.0",
   "date": "2026-12-27",
   "items": [
