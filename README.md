@@ -44,6 +44,16 @@ Looking things up happens straight away. Anything that sends, creates, changes o
 
 **GitHub** signs in there too, with a code. The bots never see that sign-in, and every push still waits for your yes. A `GITHUB_TOKEN` variable in Railway works as well and takes priority.
 
+## The Hub
+
+Your own devices, in one place, where the bots can see them. Open it from the grid or from Settings.
+
+- **Computers** (Mac, Windows, Linux, Raspberry Pi) join with one line you paste once. The line works for 15 minutes and one computer. It installs a small readable script in your home folder that calls out to your OS; nothing on your network is opened. It reports processor, memory, storage, battery and traffic, and can do only a fixed list: show a note, speak, open an https page, volume, screen off, sleep. It cannot run commands or read files. Remove it in the Hub, or run `sh ~/.oddman-hub/link.sh remove`.
+- **Nearby things** (printers, TVs, speakers, other computers on Tailscale) show up by themselves once a computer is linked. They are for looking only.
+- **iPhone** checks in through a Shortcuts automation, because iPhones do not allow a constant link. The card says when it was last heard.
+- **Smart home and appliances** come through Home Assistant, at an https address that works away from home.
+- **Who may use what** is set per device and per bot: No, Ask me (the default) or Go ahead. Asking shows up like any other decision. Locks and doors always ask.
+
 ## Your own Grok Bot
 
 The Grok sign-in in Engines uses Grok's official command-line tool. To bring in your own Grok Bot instead, open **Connections, Plug in my Grok Bot**. Your bot adds a private connector and a routine with a webhook, you paste the webhook address and key, and it says hello.
