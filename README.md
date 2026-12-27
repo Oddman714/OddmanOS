@@ -75,7 +75,7 @@ Grok has two sides. **Grok Bot is the sun** and leads once it is plugged in. **G
 
 The Grok sign-in in Engines uses Grok's official command-line tool, which is the moon. To plug in the sun, open **Connections, Plug in my Grok Bot**, copy the message and send it to your bot. It opens the steps on your server, makes a routine called "Oddman OS" with a webhook trigger, and hands the routine's address and key to the app itself. The steps only open for an hour after you copy the message.
 
-From then on each message wakes that routine, and the bot sends its answer, progress and files back with plain web requests. Each job carries a one-time ticket, and nothing works without an open one. The key can only start that one routine. If the bot takes too long, the moon steps in, and the bot's own answer still lands in the room when it comes. If your bot cannot see its routine's key, use "Paste them myself". Quick glances and voice calls use the moon.
+From then on each message wakes that routine, and the bot sends its answer, progress and files back with plain web requests. Each job carries a one-time ticket, and nothing works without an open one. The key can only start that one routine. Waking the routine is the slow part, so after each answer the bot stays on the line for a few minutes and the next message reaches it at once. If it takes well over a minute to wake, the moon steps in, and the bot's own answer still lands in the room when it comes. If your bot cannot see its routine's key, use "Paste them myself". Quick glances and voice calls use the moon.
 
 ## The group chat
 
