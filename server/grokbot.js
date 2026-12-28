@@ -55,6 +55,7 @@ export async function connect(f) { // called by the bot itself
   try { keep(f); } catch (e) { return `Not connected. ${e.message} ${/empty/.test(e.message) ? 'Grok can take up to ten minutes to put it in your shell. Open a new shell, wait a minute and send this again.' : 'Fix that and send this again.'}`; }
   kv.set('grokbot-pair', 0); return 'Connected. The app is waking your "Oddman OS" routine now to test it. Let that run answer by itself.';
 }
+export function rename(n) { const c = cfg(), x = String(n || '').replace(/[^\p{L}\p{N} ._'-]/gu, '').trim().slice(0, 24); if (!c) throw new Error('Plug in your Grok Bot first.'); if (!x) throw new Error('Type a name.'); if (/^(o|you|claude|chat ?gpt|grok|moon|sun|all|everyone)$/i.test(x)) throw new Error('That name is taken here.'); kv.set('grokbot', { ...c, name: x }); emit('refresh', 'grokbot'); return {}; }
 export const save = (b) => { keep(b); return {}; };
 // Waking the routine is the slow part, so after an answer the bot stays on the line for a few minutes and the next message reaches it at once.
 const HOLD = 95e3, STAY = 6 * 6e4, seats = new Map(); let seat = null, spoke = 0;

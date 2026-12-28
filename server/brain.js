@@ -22,8 +22,9 @@ const MAX_DEPTH = 6;
 /* ---------- the two sides of Grok ---------- */
 // The sun is his own Grok Bot and leads. The moon is the quick Grok here: it glances, takes calls, and answers on the side whenever he taps it, even while someone else is at work in the room.
 const byBot = (m) => m?.who === 'grok' && !!(typeof m.meta === 'string' ? JSON.parse(m.meta) : m.meta)?.bot;
-export const nameOf = (m) => byBot(m) ? 'Grok Bot' : NAMES[m.who] || m.who;
-const moonRun = (r) => r.engine === 'grok' && (!grokbot.on() || r.side === 'moon' || !!r.peek || !!r.review || (!!r.voice && eng.status.grok.direct)), called = (r) => r.engine === 'grok' && !moonRun(r) ? 'Grok Bot' : NAMES[r.engine];
+const sunName = () => grokbot.name() || 'Grok Bot'; export const mate = (e) => e === 'grok' && grokbot.on() ? sunName() : NAMES[e];
+export const nameOf = (m) => byBot(m) ? sunName() : NAMES[m.who] || m.who;
+export const moonRun = (r) => r.engine === 'grok' && (!grokbot.on() || r.side === 'moon' || !!r.peek || !!r.review || (!!r.voice && eng.status.grok.direct)), called = (r) => r.engine === 'grok' && !moonRun(r) ? sunName() : NAMES[r.engine];
 
 /* ---------- messages ---------- */
 const row = (m) => m && ({ ...m, meta: JSON.parse(m.meta), rx: banter.on(m.id) });
@@ -76,11 +77,14 @@ export function send(roomId, { text = '', to = 'o', model = '', pace = '', files
   if (!text && !files.length) throw new Error('Type something first.');
   hush(roomId); if (voice) yieldTo(roomId); const q = re ? one('SELECT id, who, text, meta FROM messages WHERE id=? AND room=?', Number(re), roomId) : null;
   const m = say(roomId, 'you', text, { meta: { files, to, ...(q ? { re: { id: q.id, who: q.who, text: q.text.slice(0, 140) } } : {}) } }); if (q && to === 'o' && ENGINES.includes(q.who) && eng.status[q.who].on) to = q.who === 'grok' && !byBot(q) ? 'moon' : q.who;
+  // Naming Grok means the moon. Everything else that would wake Grok wakes the sun, and the sun answers to its own name too.
+  const own = grokbot.on() && grokbot.name() ? grokbot.name().replace(/[^\p{L}\p{N} ]/gu, '.') : '', hey = '^(?:(?:hey|hi|ok|okay|yo),? +)?', spoken = !grokbot.on() || to !== 'o' || q ? '' : own && new RegExp(`${hey}@?${own}(?![\\p{L}\\p{N}])`, 'iu').test(text) ? 'grok' : new RegExp(`${hey}grok(?! ?bot)\\s*[,:!?]`, 'i').test(text) || /\b(?:ask|let|have|want|use|get) (?:grok(?! ?bot)|the moon)\b/i.test(text) ? 'moon' : '';
   const at = [...new Set([...text.matchAll(/(?:^|\s)@(claude|chatgpt|gpt|chat|grok ?bot|grok|sun|moon|all|everyone)\b/gi)].map((x) => x[1].toLowerCase().replace(' ', '')))];
-  let who = at.some((x) => x === 'all' || x === 'everyone') ? ENGINES : at.map((x) => MENTION[x]);
+  let who = at.some((x) => x === 'all' || x === 'everyone') ? ENGINES : at.map((x) => x === 'grok' && grokbot.on() ? 'moon' : MENTION[x]); if (own && new RegExp(`(?:^|\\s)@${own}(?![\\p{L}\\p{N}])`, 'iu').test(text) && !who.includes('grok')) who = [...who, 'grok'];
+  if (!who.length && spoken) who = [spoken]; const both = who.includes('moon') && who.includes('grok');
   const auto = !who.length && to === 'o';
   if (!who.length) who = to === 'all' ? ENGINES : ENGINES.includes(to) || to === 'moon' ? [to] : [voice === 2 ? pickAloud(text, roomId) : pick(text, roomId)];
-  const aside = who.includes('moon'); who = [...new Set(who.map((x) => x === 'moon' ? 'grok' : x))]; if (aside && eng.status.grok.on && eng.status.grok.direct === false) say(roomId, 'o', 'The quick Grok is not signed in, so Grok Bot takes this one.', { kind: 'note' });
+  const aside = who.includes('moon') && !both; who = [...new Set(who.map((x) => x === 'moon' ? 'grok' : x))]; if (aside && eng.status.grok.on && eng.status.grok.direct === false) say(roomId, 'o', `The quick Grok is not signed in, so ${mate('grok')} takes this one.`, { kind: 'note' });
   const all3 = who.length > 1; if (all3) { who = who.filter((e) => eng.status[e].on); const up = who.filter((e) => !eng.resting(e)); if (up.length) who = up; }
   if (!who.length || !who[0]) { say(roomId, 'o', 'Nobody is signed in yet. Open Engines and connect one, then send that again.', { kind: 'note' }); return m; }
   if (!all3 && !eng.status[who[0]].on) { say(roomId, 'o', `${NAMES[who[0]]} is not signed in yet. Connect it in Engines, or pick someone else.`, { kind: 'note' }); return m; }
@@ -91,9 +95,9 @@ export function send(roomId, { text = '', to = 'o', model = '', pace = '', files
 }
 
 /* ---------- queue ---------- */
-export function queue({ room: roomId, engine, model = '', pace = '', task, title = '', depth = 0, auto = false, voice = false, flowrun = '', step = 0, files = [], group = false, review = 0, peek = 0, re = 0, chain = 0, board = '', shop = '', side = '' }) {
+export function queue({ room: roomId, engine, model = '', pace = '', task, title = '', depth = 0, auto = false, voice = false, flowrun = '', step = 0, files = [], group = false, review = 0, peek = 0, re = 0, chain = 0, board = '', shop = '', side = '', cover = '' }) {
   const id = uid(12); if (group) task += '\n\n(Everyone was asked. Build on or disagree with what your teammates already said above, and do not repeat them.)';
-  run("INSERT INTO runs(id,room,engine,model,pace,task,title,status,depth,auto,voice,flowrun,step,files,created,review,peek,re,chain,board,shop,side) VALUES(?,?,?,?,?,?,?,'queued',?,?,?,?,?,?,?,?,?,?,?,?,?,?)", id, roomId, engine, model, ['quick', 'deep'].includes(pace) ? pace : '', task, title || task.slice(0, 80), depth, +auto, Number(voice) || 0, flowrun, step, JSON.stringify(files), Date.now(), Number(review) || 0, peek, re, chain, board, shop, engine === 'grok' && side === 'moon' ? 'moon' : '');
+  run("INSERT INTO runs(id,room,engine,model,pace,task,title,status,depth,auto,voice,flowrun,step,files,created,review,peek,re,chain,board,shop,side,cover) VALUES(?,?,?,?,?,?,?,'queued',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", id, roomId, engine, model, ['quick', 'deep'].includes(pace) ? pace : '', task, title || task.slice(0, 80), depth, +auto, Number(voice) || 0, flowrun, step, JSON.stringify(files), Date.now(), Number(review) || 0, peek, re, chain, board, shop, engine === 'grok' && side === 'moon' ? 'moon' : '', cover);
   emit('runs', running()); setImmediate(pump); return id;
 }
 export const running = () => all("SELECT r.id, r.room, r.engine, r.title, r.status, r.started, r.peek, r.voice, r.board, r.side, r.review, m.shop, m.title AS place FROM runs r JOIN rooms m ON m.id=r.room WHERE r.status IN ('queued','running') ORDER BY r.created").map((r) => ({ ...r, moon: moonRun(r), aside: !!live.get(r.id)?.aside, text: live.get(r.id)?.text || '', tool: live.get(r.id)?.tool || '', steps: live.get(r.id)?.steps?.slice(-4).map((s) => s[0]) || [], count: live.get(r.id)?.steps?.length || 0, secs: r.started ? Math.round((Date.now() - r.started) / 1000) : 0 }));
@@ -117,13 +121,13 @@ function brief(r, seen, fresh) {
   const rows = all("SELECT * FROM messages WHERE room=? AND id>? AND kind IN ('chat','pass','file','note') ORDER BY id DESC LIMIT ?", r.room, seen, fresh ? 30 : 40).reverse().map(row).filter((m) => m.who !== r.engine || fresh || byBot(m));
   const talk = rows.map(line).join('\n').slice(-16000), last = one("SELECT max(ended) AS t FROM runs WHERE room=? AND engine=? AND peek=0 AND status<>'queued'", r.room, r.engine)?.t || 0;
   const felt = fresh ? '' : all('SELECT x.who, x.emoji, m.id, m.text FROM reactions x JOIN messages m ON m.id=x.message WHERE m.room=? AND m.who=? AND x.ts>? ORDER BY x.ts DESC LIMIT 8', r.room, r.engine, last).map((x) => `${NAMES[x.who] || x.who} reacted ${x.emoji} to your #${x.id}: "${x.text.replace(/\s+/g, ' ').slice(0, 90)}"`).join('\n');
-  const twin = r.engine === 'grok' && grokbot.on() && eng.status.grok.direct ? [moonRun(r) ? 'Grok Bot (your other half, the sun: it leads, pass_to grok)' : `Grok (your other half, the moon: quick looks, pass_to moon${eng.resting('grok', 'moon') ? `, resting until ${when(eng.resting('grok', 'moon'))}` : ''})`] : [], mates = [...ENGINES.filter((e) => e !== r.engine).map((e) => `${NAMES[e]} (${!eng.status[e].on ? 'not signed in' : eng.resting(e) ? `at its plan limit until ${when(eng.resting(e))}` : 'here'})`), ...twin].join(', ');
+  const twin = r.engine === 'grok' && grokbot.on() && eng.status.grok.direct ? [moonRun(r) ? `${sunName()} (your other half, the sun: it leads, pass_to grok)` : `Grok (your other half, the moon: quick looks, pass_to moon${eng.resting('grok', 'moon') ? `, resting until ${when(eng.resting('grok', 'moon'))}` : ''})`] : [], mates = [...ENGINES.filter((e) => e !== r.engine).map((e) => `${NAMES[e]} (${!eng.status[e].on ? 'not signed in' : eng.resting(e) ? `at its plan limit until ${when(eng.resting(e))}` : 'here'})`), ...twin].join(', ');
   const mem = all("SELECT text, room FROM memories WHERE room='' OR room=? ORDER BY (room<>'') DESC, id DESC LIMIT 60", r.room), hits = search(r.task, { limit: 5 }).filter((h) => h.kind === 'chat' || h.kind === 'memory');
   const known = [...new Set([...hits.filter((h) => h.kind === 'memory').map((h) => one('SELECT text FROM memories WHERE id=?', Number(h.ref))?.text).filter(Boolean), ...mem.map((m) => m.text)])].join('\n- ').slice(0, 4500);
   const old = hits.filter((h) => h.kind === 'chat').map((h) => `- "${h.title}" (${h.source}, id ${h.ref})`).join('\n'), files = ws.list(r.room, 40).map((f) => f.path).join(', ').slice(0, 1800), R = one('SELECT * FROM rooms WHERE id=?', r.room), house = hooks.rules();
   return [`Project room: ${R.title}${R.repo ? `. Linked GitHub repo: ${R.repo} (${R.branch})` : ''}. Now: ${new Date().toLocaleString('en-US', { timeZone: kv.get('tz', 'America/New_York'), dateStyle: 'full', timeStyle: 'short' })}.`,
     R.shop && hooks.shopBrief(r), house.length && `House rules ${NAMES.you} approved, follow these:\n- ${house.join('\n- ')}`, known && `What the team remembers:\n- ${known}`, old && `Past chats that may help (open with library_open):\n${old}`, files && `Files here, newest first: ${files}`, `Teammates: ${mates}.`, felt && `Reactions to you since your last turn:\n${felt}`, talk && `${fresh ? 'The conversation so far' : 'New since your last turn'}:\n${talk}`,
-    `Your task now: ${r.task}`, r.voice ? `This is a live voice call${r.voice > 1 ? ' with the whole team listening' : ''}. Talk the way a thoughtful friend talks on the phone. Answer first, in one or two short sentences, then stop or ask one real question. Use contractions and everyday words, start sentences the way people do, and let your own personality show. Every word will be read aloud, so no lists, headings, links, code, emoji, brackets or file names, and write numbers and times the way you would say them. Do not repeat his question, do not praise it, and do not say what you are about to say. If you need to go and do something, say so in a few words first.` : ''].filter(Boolean).join('\n\n');
+    r.cover && (() => { const o = one('SELECT * FROM runs WHERE id=?', r.cover); return o && `You are covering for ${called(o)}, who could not finish this. Say so in a few words, then do it.`; })(), `Your task now: ${r.task}`, r.voice ? `This is a live voice call${r.voice > 1 ? ' with the whole team listening' : ''}. Talk the way a thoughtful friend talks on the phone. Answer first, in one or two short sentences, then stop or ask one real question. Use contractions and everyday words, start sentences the way people do, and let your own personality show. Every word will be read aloud, so no lists, headings, links, code, emoji, brackets or file names, and write numbers and times the way you would say them. Do not repeat his question, do not praise it, and do not say what you are about to say. If you need to go and do something, say so in a few words first.` : ''].filter(Boolean).join('\n\n');
 }
 async function start(r, aside) {
   if (r.voice && !r.peek) await lines.wait(r.engine, r.room); else if (!r.peek) lines.hang(r.room);
@@ -146,11 +150,12 @@ async function start(r, aside) {
     const viaBot = r.engine === 'grok' && !moonRun(r) && !away, model = r.model || (r.voice && r.engine === 'claude' ? 'sonnet' : '');
     const viaLine = onLine && !viaBot && lines.ready(r.engine, r.room), h = (viaLine ? (a, b) => lines.turn(r.engine, { ...a, room: r.room }, b) : viaBot ? (a, b) => grokbot.turn({ ...a, prompt: brief(r, 0, true), ctx: tokens.get(token) }, b) : (a, b) => eng.turn(r.engine, a, b))({ id: r.id, prompt: viaBot ? '' : brief(r, ses?.seen || 0, !ses), model, pace: r.pace, sid: ses?.sid, cwd, images, token }, { text: (t) => { L.text = t; L.tool = ''; beat(); }, tool: (t) => { L.tool = t; const p = L.steps[L.steps.length - 1]; if (p?.[0] === t) p[2]++; else if (L.steps.length < 200) L.steps.push([t, Date.now(), 1]); beat(true); }, limit: (i) => { if (i) plans.later(); } });
     L.stop = h.stop; if (L.cancel) h.stop(); out = await h.done; if (viaBot && out.text) out.bot = true;
-    if (out.away && eng.status.grok.direct) { away = true; say(r.room, 'o', `${out.error} Grok is stepping in from the moon.`, { kind: 'note' }); k--; continue; }
+    if (out.away && eng.status.grok.direct && !eng.resting('grok', 'moon')) { away = true; say(r.room, 'o', `${out.error} Grok is stepping in from the moon.`, { kind: 'note' }); k--; continue; }
     if (out.dropped && !out.stopped) { L.text = ''; if (k === 0) continue; }
     if (out.lost && ses) { run('DELETE FROM sessions WHERE room=? AND engine=?', r.room, r.engine); ses = null; L.text = ''; continue; }
     break;
   }
+  if (away && !out.bot) out.fell = true;
   const ctx = tokens.get(token); tokens.delete(token); plans.later();
   if (out.sid && !out.lost) run('INSERT INTO sessions(room,engine,sid,seen) VALUES(?,?,?,?) ON CONFLICT(room,engine) DO UPDATE SET sid=excluded.sid, seen=excluded.seen', r.room, r.engine, out.sid, out.error && !out.text ? ses?.seen || 0 : top);
   for (const f of eng.strays(r.engine, t0)) { try { const b = fs.readFileSync(f); if (!ws.list(r.room, 400).some((x) => x.size === b.length && x.ts >= t0 - 1000 && fs.readFileSync(ws.safe(r.room, x.path)).equals(b))) ws.put(r.room, ws.unique(r.room, path.join('art', path.basename(f))), b); } catch (e) { console.error('art', e.message); } }
@@ -160,7 +165,7 @@ async function start(r, aside) {
 const MEDIA = /\.(png|jpe?g|webp|gif|svg|mp4|webm|mp3|wav|html?|pdf|md|csv|zip|xlsx|docx|pptx)$/i;
 function finish(r, out = {}, { before = '', after = '', diff = [] } = {}) {
   if (stopping) return; // a restart picks this run back up
-  if (out.limit) eng.rest(r.engine, banter.back(out.error)); else if (!out.error && !out.stopped && eng.status[r.engine].rest) eng.rest(r.engine, 0);
+  if (out.limit) eng.rest(r.engine, banter.back(out.error)); else if (!out.error && !out.stopped && !out.bot && eng.status[r.engine].rest) eng.rest(r.engine, 0);
   if (r.peek) return glanced(r, out);
   const passes = later.get(r.id) || [], end = Date.now(), trail = live.get(r.id)?.steps || [], t0 = one('SELECT started FROM runs WHERE id=?', r.id)?.started; live.delete(r.id); later.delete(r.id); for (const [k, w] of waiting) if (w.run === r.id) letGo(k);
   const ok = !out.error && !out.stopped, text = (out.text || '').trim();
@@ -172,9 +177,12 @@ function finish(r, out = {}, { before = '', after = '', diff = [] } = {}) {
   let moved = false;
   if (!ok && !out.stopped) {
     if (out.auth) { eng.status[r.engine].on = false; eng.check(r.engine).then(() => emit('refresh', 'engines')); }
-    const next = out.limit || out.auth ? ENGINES.find((e) => e !== r.engine && eng.status[e].on && !eng.resting(e) && !one("SELECT 1 AS x FROM runs WHERE room=? AND engine=? AND task=? AND status='failed' AND ended>?", r.room, e, r.task, Date.now() - 36e5)) : null;
-    if (next && (r.auto || r.flowrun || r.depth || r.board) && !(r.shop && one('SELECT 1 AS x FROM runs WHERE shop=? AND id<>?', r.shop, r.id))) { say(r.room, 'o', `${NAMES[r.engine]} ${out.limit ? 'hit its plan limit' : 'needs signing in again'}, so ${NAMES[next]} is taking over.`, { kind: 'note' }); queue({ room: r.room, engine: next, pace: r.pace, task: r.task, title: r.title, depth: r.depth, auto: true, voice: r.voice, flowrun: r.flowrun, step: r.step, files: JSON.parse(r.files), review: r.review, board: r.board, shop: r.shop }); moved = true; }
-    else say(r.room, 'o', out.limit ? `${NAMES[r.engine]} is at its plan limit until about ${when(eng.resting(r.engine) || Date.now() + 36e5)}. ${ENGINES.some((e) => e !== r.engine && eng.status[e].on && !eng.resting(e)) ? 'Someone else can take this one.' : ''}`.trim() : out.auth ? `${NAMES[r.engine]} needs you to sign in again. Open Engines.` : `${called(r)} ran into a problem: ${out.error.slice(0, 280)}`, { kind: 'note', meta: { retry: r.id } });
+    // Out of plan, signed out or not answering: the next one free covers it and says so. Nothing he asked for just goes quiet.
+    const me = out.fell ? NAMES.grok : called(r), side = r.side || (r.engine === 'grok' && moonRun(r) ? 'moon' : ''), tried = (e, sd = '') => !!one("SELECT 1 AS x FROM runs WHERE room=? AND engine=? AND task=? AND status='failed' AND ended>? AND (?='' OR side<>'moon')", r.room, e, r.task, Date.now() - 36e5, sd), gone = out.limit || out.away;
+    const others = r.chain && !r.cover && !r.auto && one("SELECT 1 AS x FROM runs WHERE chain=? AND engine<>? AND peek=0 AND cover='' AND status IN ('queued','running','done')", r.chain, r.engine); // everyone was asked, so the rest already have it
+    const sun = gone && r.engine === 'grok' && side === 'moon' && grokbot.on() && !r.voice && !r.review && !tried('grok', 'sun'), next = !(gone || out.auth) || others ? null : sun ? 'grok' : ENGINES.find((e) => e !== r.engine && eng.status[e].on && !eng.resting(e) && !tried(e)), why = out.limit ? `is out of plan until about ${when(eng.resting(r.engine, 'moon') || Date.now() + 36e5)}` : out.auth ? 'needs signing in again' : 'did not answer';
+    if (next && (gone || r.auto || r.flowrun || r.depth || r.board) && !(r.shop && one('SELECT 1 AS x FROM runs WHERE shop=? AND id<>?', r.shop, r.id))) { say(r.room, 'o', `${me} ${why}. ${mate(next)} is covering this one.`, { kind: 'note' }); queue({ room: r.room, engine: next, pace: r.pace, task: r.task, title: r.title, depth: r.depth, auto: true, voice: r.voice, flowrun: r.flowrun, step: r.step, files: JSON.parse(r.files), review: r.review, board: r.board, shop: r.shop, chain: r.chain, cover: r.id }); moved = true; }
+    else say(r.room, 'o', gone ? `${me} ${why}. ${others ? 'The others have this one.' : 'Nobody else is free to cover right now, so this is waiting for you.'}` : out.auth ? `${me} needs you to sign in again. Open Engines.` : `${me} ran into a problem: ${out.error.slice(0, 280)}`, { kind: 'note', meta: { retry: r.id } });
   }
   if (ok) for (const p of passes) queue({ room: r.room, engine: p.to, side: p.side || '', task: p.task, title: p.task.slice(0, 80), depth: r.depth + 1, auto: true, voice: r.voice, flowrun: r.flowrun, step: r.step, board: r.board });
   emit('ended', { id: r.id, room: r.room, engine: r.engine, ok }); emit('runs', running());
@@ -185,7 +193,7 @@ function finish(r, out = {}, { before = '', after = '', diff = [] } = {}) {
   const idle = !one("SELECT 1 AS x FROM runs WHERE room=? AND status IN ('queued','running')", r.room);
   if (said && ok && idle && !r.review && !r.flowrun && !r.board && !r.shop && !out.opened && r.depth < 3) gather(r, said);
   if (r.review && !moved) hooks.reviewDone(r, ok);
-  if (idle && !r.review && !r.flowrun && !r.board && !r.shop && !out.opened && !r.voice && !out.stopped && !hooks.watching()) notify(`${out.bot ? 'Grok Bot' : NAMES[r.engine]} in ${one('SELECT title FROM rooms WHERE id=?', r.room).title}`, ok ? text || 'Finished.' : 'Needs a look.', `/#room-${r.room}`).catch(() => {});
+  if (idle && !r.review && !r.flowrun && !r.board && !r.shop && !out.opened && !r.voice && !out.stopped && !hooks.watching()) notify(`${out.bot ? sunName() : NAMES[r.engine]} in ${one('SELECT title FROM rooms WHERE id=?', r.room).title}`, ok ? text || 'Finished.' : 'Needs a look.', `/#room-${r.room}`).catch(() => {});
   setImmediate(pump);
 }
 /* ---------- the group chat side of it ---------- */

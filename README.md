@@ -70,12 +70,16 @@ Pin pictures you love on the Ideas screen, with a word on why. They stay on your
 
 ## Your own Grok Bot
 
-Grok has two sides. **Grok Bot is the sun** and leads once it is plugged in. **Grok is the moon**, the quick command-line one. It works in the background, and you can tap it or write `@moon` even while another bot is busy in the same room. There it reads and answers but does not change files. `@grok` goes to whichever side leads. Until the sun is plugged in it sleeps, and the moon does everything.
+Grok has two sides. **Grok Bot is the sun** and leads once it is plugged in. **Grok is the moon**, the quick command-line one. It works in the background, and you can tap it or write `@moon` even while another bot is busy in the same room. There it reads and answers but does not change files. Everything that would wake Grok wakes the sun, which goes by its own name (say `@Reuben`). Naming Grok or the moon reaches the moon. Until the sun is plugged in it sleeps, and the moon does everything.
 
 
 The Grok sign-in in Engines uses Grok's official command-line tool, which is the moon. To plug in the sun, open **Connections, Plug in my Grok Bot**, copy the message and send it to your bot. It opens the steps on your server, makes a routine called "Oddman OS" with a webhook trigger, and hands the routine's address and key to the app itself. The steps only open for an hour after you copy the message.
 
 From then on each message wakes that routine, and the bot sends its answer, progress and files back with plain web requests. Each job carries a one-time ticket, and nothing works without an open one. The key can only start that one routine. Waking the routine is the slow part, so after each answer the bot stays on the line for a few minutes and the next message reaches it at once. If it takes well over a minute to wake, the moon steps in, and the bot's own answer still lands in the room when it comes. If your bot cannot see its routine's key, use "Paste them myself". Quick glances and voice calls use the moon.
+
+## When someone cannot answer
+
+If a bot is out of plan or does not answer, the room says who and until when, and the next one free covers it. If you asked everyone, the others already have it, so nobody doubles up. If nobody is free, the room says that too. **Jobs** (in the menu) shows who picked up each request, what is blocked and who took over in the last day. It names the room, never the request. Bots can read the same list with `team_jobs`.
 
 ## The group chat
 

@@ -1,5 +1,40 @@
 [
  {
+  "v": "1.19.0",
+  "date": "2026-12-27",
+  "items": [
+   {
+    "title": "Nothing goes quiet",
+    "notes": [
+     "When someone runs out of plan, the room says so and the next one covers.",
+     "That now includes things you ask one bot for yourself."
+    ],
+    "by": "claude",
+    "crew": "bones",
+    "art": "crew"
+   },
+   {
+    "title": "Jobs",
+    "notes": [
+     "See who has what, what is blocked and who took over.",
+     "It names the room, never what you asked."
+    ],
+    "by": "claude",
+    "crew": "links"
+   },
+   {
+    "title": "Your Grok Bot goes by its name",
+    "notes": [
+     "It answers first. Say Grok or moon when you want the quick one.",
+     "Rename it under Connections, Grok Bot, Change."
+    ],
+    "by": "claude",
+    "crew": "links",
+    "art": "sky"
+   }
+  ]
+ },
+ {
   "v": "1.18.3",
   "date": "2026-12-27",
   "items": [
