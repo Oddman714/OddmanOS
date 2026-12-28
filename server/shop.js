@@ -34,7 +34,7 @@ export const ruling = (p) => LOCKED.test(p) ? 'locked' : !OPEN.test(p) || p === 
 /* ---------- the private copy ---------- */
 export const room = () => { let id = one('SELECT id FROM rooms WHERE shop=1 AND archived=0')?.id; if (!id) { id = brain.createRoom('Workshop'); run('UPDATE rooms SET shop=1, talk=0 WHERE id=?', id); } return id; };
 export const repo = () => { const o = process.env.RAILWAY_GIT_REPO_OWNER, n = process.env.RAILWAY_GIT_REPO_NAME; return kv.get('shop.repo', '') || (o && n ? `${o}/${n}` : ''); }, branch = () => process.env.RAILWAY_GIT_BRANCH || 'main';
-const why = () => !github.ready() ? 'Sign in to GitHub under Connections, so finished updates have somewhere to go.' : !repo() ? 'Tell them which GitHub repo this app is built from.' : '';
+const why = () => !github.ready() ? 'Sign in to GitHub under Add-ons, so finished updates have somewhere to go.' : !repo() ? 'Tell them which GitHub repo this app is built from.' : '';
 export function setRepo(r) { if (r && !/^\w[\w-]*\/\w[\w.-]*$/.test(r)) throw new Error('Write it like owner/name.'); kv.set('shop.repo', r || ''); emit('refresh', 'shop'); }
 const wipe = (id) => { const d = ws.ensure(id); for (const e of fs.readdirSync(d)) if (!/^(mockups|uploads|\.git)$/.test(e)) fs.rmSync(path.join(d, e), { recursive: true, force: true }); };
 // Starts every shift from the newest version. Updates still waiting for him stay in place, and anything that landed on GitHub since is merged underneath them.

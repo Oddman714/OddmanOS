@@ -17,4 +17,4 @@ export function list({ hours = 24, max = 40 } = {}) {
   const rank = { stuck: 0, you: 1, on: 2, next: 3, done: 4, past: 4, stopped: 4 }; return out.sort((a, b) => rank[a.state] - rank[b.state] || b.ts - a.ts).slice(0, max);
 }
 const SAY = { stuck: 'blocked', you: 'waiting for his yes', on: 'working', next: 'waiting its turn', done: 'done', past: 'did not finish', stopped: 'stopped' };
-export const tell = () => list({ max: 25 }).map((j) => `- ${j.place}: ${j.owner.name}, ${SAY[j.state]}${j.block ? `. Blocker: ${j.block}` : ''}${j.took.length ? `. Took over: ${j.took.map((t) => t.name).join(', then ')}` : ''}`).join('\n') || 'Nothing in the last day.';
+export const tell = () => { const shut = new Set(all('SELECT id FROM rooms WHERE private=1').map((r) => r.id)); return list({ max: 25 }).filter((j) => !shut.has(j.room)).map((j) => `- ${j.place}: ${j.owner.name}, ${SAY[j.state]}${j.block ? `. Blocker: ${j.block}` : ''}${j.took.length ? `. Took over: ${j.took.map((t) => t.name).join(', then ')}` : ''}`).join('\n') || 'Nothing in the last day.'; };

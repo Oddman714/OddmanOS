@@ -6,7 +6,7 @@ One private OS for Claude, ChatGPT and Grok, running on your own subscriptions.
 
 1. Railway: New Project, Deploy from GitHub repo, pick this repo.
 2. In the service, right-click or press and hold, Attach volume, mount path `/data`.
-3. Variables: add `PASSCODE` (8+ characters). Optional: `GITHUB_TOKEN` (or just sign in under Connections), a fine-grained token with Contents read and write on the repos you want them to touch. Also give it read access to Deployments, so rooms can show whether the last deploy worked.
+3. Variables: add `PASSCODE` (8+ characters). Optional: `GITHUB_TOKEN` (or just sign in under Add-ons), a fine-grained token with Contents read and write on the repos you want them to touch. Also give it read access to Deployments, so rooms can show whether the last deploy worked.
 4. Settings, Networking, Generate domain. Open it in Safari, then Share, Add to Home Screen.
 5. Open Engines and connect each AI. Claude gives you a code to paste back. ChatGPT and Grok give you a code to type on their page. If ChatGPT refuses, turn on device code sign-in in its security settings.
 
@@ -36,9 +36,21 @@ Give the service at least 2 GB of memory. More helps when several bots work at o
 - Settings: `OWNER_NAME`, `MAX_PARALLEL` (default 3).
 - `npm test` runs the checks.
 
-## Connections
+## Add-ons
 
-**Connections** shows the apps each bot can reach. They come from your own accounts: connect Gmail, Calendar, Drive and the rest at claude.ai, chatgpt.com or grok.com, then tap the refresh button.
+**Vault** keeps logins your bots can use but never see. They are encrypted on this server with a key that only opens with your `PASSCODE`; if you change it, the app asks for the old one once. A bot asks to sign in, the server types the password into the real site itself, and only on that site over https. Leave out banks and anything that holds money.
+
+**Browser** is one real browser you and your bots share. It runs under its own account, keeps its sign-ins in `/data/browser`, and only opens public addresses. Buttons that post, send, buy, save or delete wait for your yes. Some sites block browsers that run on servers, and texted codes are yours to type.
+
+**Gmail** uses a Google app password. It searches, reads and leaves drafts, and has no way to send or delete. It only works in rooms you mark **Private**, which also stay out of search, memory and other rooms.
+
+**Posts** is one card per post and a calendar across rooms. Booked and live need an entry number or a link. Links are opened from here, so the card says whether it was checked or only reported.
+
+**Backup** (Settings) saves rooms, files, memory, flows and the locked vault in one file. Engine sign-ins and keys stay out. Bringing one back restarts the OS and keeps what was there in `/data/before-restore-...`.
+
+## Your own apps
+
+**Add-ons** also shows the apps each bot can reach. They come from your own accounts: connect Gmail, Calendar, Drive and the rest at claude.ai, chatgpt.com or grok.com, then tap the refresh button.
 
 Looking things up happens straight away. Anything that sends, creates, changes or deletes pauses until you tap yes. That check (`server/gate.cjs`) is installed in system files the bots cannot edit, and it says no if it cannot reach you. If the server cannot install it, connected apps stay off.
 
@@ -73,7 +85,7 @@ Pin pictures you love on the Ideas screen, with a word on why. They stay on your
 Grok has two sides. **Grok Bot is the sun** and leads once it is plugged in. **Grok is the moon**, the quick command-line one. It works in the background, and you can tap it or write `@moon` even while another bot is busy in the same room. There it reads and answers but does not change files. Everything that would wake Grok wakes the sun, which goes by its own name (say `@Reuben`). Naming Grok or the moon reaches the moon. Until the sun is plugged in it sleeps, and the moon does everything.
 
 
-The Grok sign-in in Engines uses Grok's official command-line tool, which is the moon. To plug in the sun, open **Connections, Plug in my Grok Bot**, copy the message and send it to your bot. It opens the steps on your server, makes a routine called "Oddman OS" with a webhook trigger, and hands the routine's address and key to the app itself. The steps only open for an hour after you copy the message.
+The Grok sign-in in Engines uses Grok's official command-line tool, which is the moon. To plug in the sun, open **Add-ons, Plug in my Grok Bot**, copy the message and send it to your bot. It opens the steps on your server, makes a routine called "Oddman OS" with a webhook trigger, and hands the routine's address and key to the app itself. The steps only open for an hour after you copy the message.
 
 From then on each message wakes that routine, and the bot sends its answer, progress and files back with plain web requests. Each job carries a one-time ticket, and nothing works without an open one. The key can only start that one routine. Waking the routine is the slow part, so after each answer the bot stays on the line for a few minutes and the next message reaches it at once. If it takes well over a minute to wake, the moon steps in, and the bot's own answer still lands in the room when it comes. If your bot cannot see its routine's key, use "Paste them myself". Quick glances and voice calls use the moon.
 

@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { DATA } from './config.js';
 
+// A backup he asked to bring back is put in place here, before anything opens. What was here is kept beside it.
+export function swap(data = DATA) { const next = path.join(data, 'restore'); if (!fs.existsSync(path.join(next, 'ready'))) return false; const old = path.join(data, `before-restore-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}`); fs.mkdirSync(old, { mode: 0o700 }); for (const x of ['os.db', 'os.db-wal', 'os.db-shm', 'rooms', 'snaps']) if (fs.existsSync(path.join(data, x))) fs.renameSync(path.join(data, x), path.join(old, x)); for (const x of ['os.db', 'rooms']) if (fs.existsSync(path.join(next, x))) fs.renameSync(path.join(next, x), path.join(data, x)); fs.rmSync(next, { recursive: true, force: true }); return old; }
+swap();
 const file = path.join(DATA, 'os.db');
 export const db = new DatabaseSync(file);
 fs.chmodSync(file, 0o600);
@@ -45,6 +48,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS ideas(id TEXT PRIMARY KEY, shift TEXT DEFAUL
 CREATE TABLE IF NOT EXISTS updates(id TEXT PRIMARY KEY, idea TEXT DEFAULT '', crew TEXT NOT NULL, builder TEXT NOT NULL, checker TEXT DEFAULT '', title TEXT DEFAULT '', notes TEXT DEFAULT '[]', pics TEXT DEFAULT '[]', files TEXT DEFAULT '[]', core TEXT DEFAULT '[]', said TEXT DEFAULT '', status TEXT NOT NULL, before TEXT DEFAULT '', after TEXT DEFAULT '', version TEXT DEFAULT '', ts INTEGER, live INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS signals(day TEXT NOT NULL, k TEXT NOT NULL, n REAL NOT NULL, c INTEGER NOT NULL, PRIMARY KEY(day, k));`);
 for (const [t, c, d] of [['rooms', 'shop', 'INTEGER DEFAULT 0'], ['runs', 'shop', "TEXT DEFAULT ''"], ['runs', 'side', "TEXT DEFAULT ''"], ['runs', 'cover', "TEXT DEFAULT ''"], ['runs', 'crew', "TEXT DEFAULT ''"]]) if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
+
+db.exec(`CREATE TABLE IF NOT EXISTS posts(id TEXT PRIMARY KEY, room TEXT NOT NULL, who TEXT NOT NULL, crew TEXT DEFAULT '', msg INTEGER DEFAULT 0, title TEXT NOT NULL, place TEXT DEFAULT '', words TEXT DEFAULT '', file TEXT DEFAULT '', at INTEGER DEFAULT 0, state TEXT NOT NULL, ref TEXT DEFAULT '', url TEXT DEFAULT '', seen TEXT DEFAULT '', note TEXT DEFAULT '', asked INTEGER DEFAULT 0, ts INTEGER);`);
+for (const [t, c, d] of [['rooms', 'private', 'INTEGER DEFAULT 0']]) if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
 
 const cache = new Map();
 const st = (sql) => { let s = cache.get(sql); if (!s) cache.set(sql, s = db.prepare(sql)); return s; };

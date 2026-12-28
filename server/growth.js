@@ -38,10 +38,10 @@ export const dropRule = (id) => { run('DELETE FROM rules WHERE id=?', Number(id)
 
 export function evidence(since) {
   const cut = (s, n) => String(s || '').replace(/\s+/g, ' ').slice(0, n), skip = "r.title<>'Weekly review'";
-  const undone = all("SELECT m.who, m.text, m.meta, r.title AS place FROM messages m JOIN rooms r ON r.id=m.room WHERE m.ts>? AND json_extract(m.meta,'$.undone')=1", since).map((m) => `- Undid ${NAMES[m.who]}'s work in "${m.place}". Task: ${cut(one('SELECT task FROM runs WHERE id=?', JSON.parse(m.meta).run || '')?.task, 260)} | It said: ${cut(m.text, 200)}`);
+  const undone = all("SELECT m.who, m.text, m.meta, r.title AS place FROM messages m JOIN rooms r ON r.id=m.room WHERE r.private=0 AND m.ts>? AND json_extract(m.meta,'$.undone')=1", since).map((m) => `- Undid ${NAMES[m.who]}'s work in "${m.place}". Task: ${cut(one('SELECT task FROM runs WHERE id=?', JSON.parse(m.meta).run || '')?.task, 260)} | It said: ${cut(m.text, 200)}`);
   const no = all("SELECT d.who, d.title, d.sub, d.no FROM decisions d WHERE d.ts>? AND d.status='no'", since).map((d) => `- Said "${d.no}" to ${NAMES[d.who]}: ${d.title} (${cut(d.sub, 140)})`);
   const bad = all(`SELECT u.engine, u.title, u.status, u.error FROM runs u JOIN rooms r ON r.id=u.room WHERE u.created>? AND u.status IN ('failed','stopped') AND ${skip}`, since).map((r) => `- ${r.status === 'stopped' ? `${NAMES.you} stopped` : 'Failed:'} ${NAMES[r.engine]}, "${cut(r.title, 120)}"${r.error ? ` (${cut(r.error, 160)})` : ''}`);
-  const asked = all(`SELECT m.text, r.title AS place FROM messages m JOIN rooms r ON r.id=m.room WHERE m.ts>? AND m.who='you' AND length(m.text)>8 AND ${skip} ORDER BY m.id DESC LIMIT 90`, since).map((m) => `- [${m.place}] ${cut(m.text, 220)}`);
+  const asked = all(`SELECT m.text, r.title AS place FROM messages m JOIN rooms r ON r.id=m.room WHERE r.private=0 AND m.ts>? AND m.who='you' AND length(m.text)>8 AND ${skip} ORDER BY m.id DESC LIMIT 90`, since).map((m) => `- [${m.place}] ${cut(m.text, 220)}`);
   return { undone, no, bad, asked, count: undone.length + no.length + bad.length + asked.length };
 }
 export function review() {

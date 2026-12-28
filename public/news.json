@@ -1,5 +1,47 @@
 [
  {
+  "v": "1.27.0",
+  "date": "2026-12-28",
+  "items": [
+   {
+    "title": "Your logins, locked away",
+    "notes": [
+     "Save a login in Vault and your bots can sign in with it. They never see the password, and each one asks you the first time.",
+     "One browser you all share. Watch it, tap in it, or finish a code yourself."
+    ],
+    "by": "claude",
+    "crew": "bones"
+   },
+   {
+    "title": "Gmail, built in",
+    "notes": [
+     "Search, read and draft in rooms you mark private. You press send."
+    ],
+    "by": "chatgpt",
+    "crew": "links"
+   },
+   {
+    "title": "Proof of what goes out",
+    "notes": [
+     "Every post gets one card with its time, entry number and link, and a calendar across all rooms.",
+     "You hear about it when something signs out or a post cannot be confirmed."
+    ],
+    "by": "chatgpt",
+    "crew": "links"
+   },
+   {
+    "title": "Quicker, and tidier",
+    "notes": [
+     "Bots get ready while you type.",
+     "The Grok gauge refreshes live and says why when it is empty.",
+     "Merge two rooms into one, and save everything as a backup."
+    ],
+    "by": "chatgpt",
+    "crew": "speed"
+   }
+  ]
+ },
+ {
   "v": "1.26.0",
   "date": "2026-12-28",
   "items": [

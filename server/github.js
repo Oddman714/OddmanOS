@@ -24,9 +24,9 @@ export function signStop() { const c = child; child = null; c?.kill(); Object.as
 export function signOut() { signStop(); if (GITHUB_TOKEN) throw new Error('This one is set in Railway. Remove GITHUB_TOKEN there.'); fs.rmSync(HOME, { recursive: true, force: true }); key = ''; emit('refresh', 'github'); }
 export const how = () => ({ on: ready(), fixed: !!GITHUB_TOKEN, ...login });
 async function gh(p, o = {}) {
-  if (!key) throw new Error('GitHub is not connected yet. Open Connections and sign in.');
+  if (!key) throw new Error('GitHub is not connected yet. Open Add-ons and sign in.');
   const r = await fetch(API + p, { ...o, headers: { Authorization: `Bearer ${key}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'oddman-os', ...(o.body ? { 'Content-Type': 'application/json' } : {}) }, signal: AbortSignal.timeout(120000) });
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(r.status === 401 ? GITHUB_TOKEN ? 'GitHub rejected the token. Make a new one and update GITHUB_TOKEN in Railway.' : 'GitHub needs you to sign in again. Open Connections.' : r.status === 404 ? 'GitHub could not find that, or the token cannot see it.' : `GitHub said: ${j.message || r.status}`); }
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(r.status === 401 ? GITHUB_TOKEN ? 'GitHub rejected the token. Make a new one and update GITHUB_TOKEN in Railway.' : 'GitHub needs you to sign in again. Open Add-ons.' : r.status === 404 ? 'GitHub could not find that, or the token cannot see it.' : `GitHub said: ${j.message || r.status}`); }
   return o.raw ? r : r.status === 204 ? null : r.json();
 }
 export const repos = async () => (await gh('/user/repos?per_page=100&sort=pushed')).filter((r) => r.permissions?.push).map((r) => ({ name: r.full_name, branch: r.default_branch, private: r.private }));
