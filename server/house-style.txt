@@ -49,3 +49,6 @@ Never
 The crew and what they wear
 - Eight extra characters stand in for helpers and other Grok Bots. Same black eyes, no mouths, same light as the main ones.
 - Hats and glasses are worn, not stuck on: they turn with the head and follow the eyes. Never cover the eyes.
+
+The dial
+- The menu, the crew and what they wear all sit on one dial: a rim on the left, glass bubbles riding its edge, one line icon each (24 grid, 1.75 stroke, round ends). Use Dial for any new set of choices like these. Only the chosen one is filled with color.

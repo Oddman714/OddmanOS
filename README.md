@@ -117,6 +117,7 @@ Room settings, **Open it in the Claude app** uses Claude's own Remote Control. T
 
 ## Skills and the weekly review
 
+- **The menu** is a dial. Spin it, or tap a place to open it. The crew and what they wear use the same dial. Its line icons are from [Lucide](https://lucide.dev), used under the ISC license (Copyright (c) 2026 Lucide Icons and Contributors; the notice is in `public/dial.js`).
 - **Watch** opens a bot's work while it happens: Preview, Steps and Changes. Afterwards, tap the steps line under a reply for the same view. Pictures and pages arrive as previews with every version kept. Compare two, or tap a spot on one and ask for an edit there.
 - **Crew** is up to eight extra characters. Each runs on your Claude, ChatGPT or Grok plan, or is another of your own Grok Bots with its own one-message connection. Write `@Name` to call one. A bot can bring one in for a job, and that guest goes home after a week without work unless you keep it.
 - **Personalities**: each bot can carry a short personality and one thing to wear. It colors the tone only. Bots may change their own up to four times a day, and one switch in Crew turns that off.

@@ -1,5 +1,38 @@
 [
  {
+  "v": "1.21.0",
+  "date": "2026-12-27",
+  "items": [
+   {
+    "title": "The menu is a dial",
+    "notes": [
+     "Spin it up or down with your thumb. Tap anything to open it.",
+     "New glass bubbles and clean line icons, in the order you drew."
+    ],
+    "by": "claude",
+    "crew": "look"
+   },
+   {
+    "title": "The crew came to life",
+    "notes": [
+     "All eight are living 3D now. Tap them, pull them, watch them breathe.",
+     "Pick one to lead and they stand on your home screen."
+    ],
+    "by": "claude",
+    "crew": "bones",
+    "art": "crew"
+   },
+   {
+    "title": "Try things on",
+    "notes": [
+     "Crew has its own dial. Spin through hats and glasses and see them right away."
+    ],
+    "by": "claude",
+    "crew": "speed"
+   }
+  ]
+ },
+ {
   "v": "1.20.0",
   "date": "2026-12-27",
   "items": [
