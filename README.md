@@ -117,6 +117,10 @@ Room settings, **Open it in the Claude app** uses Claude's own Remote Control. T
 
 ## Skills and the weekly review
 
+- **Watch** opens a bot's work while it happens: Preview, Steps and Changes. Afterwards, tap the steps line under a reply for the same view. Pictures and pages arrive as previews with every version kept. Compare two, or tap a spot on one and ask for an edit there.
+- **Crew** is up to eight extra characters. Each runs on your Claude, ChatGPT or Grok plan, or is another of your own Grok Bots with its own one-message connection. Write `@Name` to call one. A bot can bring one in for a job, and that guest goes home after a week without work unless you keep it.
+- **Personalities**: each bot can carry a short personality and one thing to wear. It colors the tone only. Bots may change their own up to four times a day, and one switch in Crew turns that off.
+- **Message times**: tap a message. The day and time also show after an hour of quiet.
 - **Skills** are saved one-tap jobs. Tap *Save as skill* under a reply, or make one in the grid. Parts in `{curly brackets}` are asked for each time. They sit under the plus.
 - **Weekly review** runs Sunday at 6 PM by default (change the day or turn it off under Weekly review). One AI reads what was undone, turned down, failed or asked for repeatedly, and suggests house rules and skills. Nothing changes until you tap Keep. Suggested rules that would reduce what you are asked or told are refused.
 - The review uses one normal message's worth of work from whichever plan is connected, Claude first.

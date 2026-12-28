@@ -45,3 +45,7 @@ Never
 - Paid APIs. Everything runs on the subscriptions he already has.
 - Fewer approvals, hidden actions, or anything that sends his data somewhere new.
 - A change that makes the phone work harder without making the day easier.
+
+The crew and what they wear
+- Eight extra characters stand in for helpers and other Grok Bots. Same black eyes, no mouths, same light as the main ones.
+- Hats and glasses are worn, not stuck on: they turn with the head and follow the eyes. Never cover the eyes.

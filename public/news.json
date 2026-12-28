@@ -1,5 +1,47 @@
 [
  {
+  "v": "1.20.0",
+  "date": "2026-12-27",
+  "items": [
+   {
+    "title": "Watch the work",
+    "notes": [
+     "Tap Watch while a bot works to see the preview, every step and what changed.",
+     "Pictures and pages land as previews. Compare versions, or tap a spot and ask for an edit."
+    ],
+    "by": "claude",
+    "crew": "bones",
+    "art": "crew"
+   },
+   {
+    "title": "Bring in a crew",
+    "notes": [
+     "Eight new characters for helpers, and for your other Grok Bots.",
+     "Say @ and their name in any room. The bots can bring them in too."
+    ],
+    "by": "claude",
+    "crew": "links"
+   },
+   {
+    "title": "They choose how to be",
+    "notes": [
+     "Every bot can have its own personality and something to wear.",
+     "Let them choose, or pick for them. Open Crew in the grid."
+    ],
+    "by": "claude",
+    "crew": "bones"
+   },
+   {
+    "title": "Message times",
+    "notes": [
+     "Tap a message to see when it was sent."
+    ],
+    "by": "claude",
+    "crew": "speed"
+   }
+  ]
+ },
+ {
   "v": "1.19.0",
   "date": "2026-12-27",
   "items": [

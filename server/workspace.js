@@ -51,6 +51,11 @@ export const snapshot = (room, label) => serial(room, async () => {
 // How a file looked at an earlier point, or null if it was not there.
 export const was = (room, commit, rel) => execFileBuffer(room, ['show', `${commit}:${rel}`]);
 const execFileBuffer = (room, args) => new Promise((ok) => execFile('git', ['-c', 'safe.directory=*', `--git-dir=${dirs.snap(room)}`, ...args], { maxBuffer: 64e6, encoding: 'buffer', env: { PATH: process.env.PATH, HOME: dirs.tmp, GIT_CONFIG_NOSYSTEM: '1' } }, (e, out) => ok(e ? null : out)));
+export async function diff(room, a, b, rel) {
+  if (!/^[0-9a-f]{40}$/.test(a || '')) return { lines: '', more: false }; const old = await was(room, a, rel), now = b ? await was(room, b, rel) : (() => { try { const f = safe(room, rel); return fs.statSync(f).size < 4e6 ? fs.readFileSync(f) : null; } catch { return null; } })(), raw = (x) => !!x && x.subarray(0, 8000).includes(0);
+  if (raw(old) || raw(now)) return { binary: true, old: !!old }; if (!old) { const t = (now || '').toString('utf8').split('\n'); return { lines: t.slice(0, 600).map((l) => '+' + l.slice(0, 400)).join('\n'), more: t.length > 600, fresh: true }; }
+  const o = (await git(room, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '-U2', a, ...(b ? [b] : []), '--', `:(literal)${rel}`])).stdout.split('\n'), i = o.findIndex((l) => l.startsWith('@@')), l = i < 0 ? [] : o.slice(i).filter((x) => x !== '\\ No newline at end of file'); return { lines: l.slice(0, 700).map((x) => x.slice(0, 400)).join('\n').trimEnd(), more: l.length > 700, old: true };
+}
 export async function changed(room, a, b) {
   if (!a || !b || a === b) return [];
   const o = (await git(room, ['diff', '--name-status', '--no-renames', '-z', a, b])).stdout.split('\0').filter(Boolean), r = [];
