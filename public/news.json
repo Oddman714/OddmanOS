@@ -1,5 +1,29 @@
 [
  {
+  "v": "1.23.0",
+  "date": "2026-12-28",
+  "items": [
+   {
+    "title": "Something is swimming back there",
+    "notes": [
+     "Sharks made of glowing characters now swim through the waves.",
+     "Tap near one and it bolts. Drag a finger and they follow."
+    ],
+    "by": "claude",
+    "crew": "look"
+   },
+   {
+    "title": "Your call",
+    "notes": [
+     "Settings, Look: Sharks or Only waves.",
+     "They dim behind words so everything stays easy to read."
+    ],
+    "by": "claude",
+    "crew": "bones"
+   }
+  ]
+ },
+ {
   "v": "1.22.0",
   "date": "2026-12-27",
   "items": [

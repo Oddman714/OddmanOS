@@ -53,3 +53,6 @@ The crew and what they wear
 The dial
 - The menu, the crew and what they wear all sit on one dial: a rim on the left, glass bubbles riding its edge, one line icon each (24 grid, 1.75 stroke, round ends). Use Dial for any new set of choices like these. Only the chosen one is filled with color.
 - Things to wear are fitted per body in wear.js FIT and drawn by the same light. New ones need a shape, a color, a place in LIST and a fresh bake. Nothing may cut into a head, float off it at rest, or cover the eyes.
+
+Behind everything
+- The waves stay. Sharks made of white, cyan and pale blue characters swim over them. Crisp glyphs only, no filled shapes. They always dim behind words (Sharks.set clear and dim), and rooms stay calmer than home.
