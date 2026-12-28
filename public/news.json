@@ -1,5 +1,20 @@
 [
  {
+  "v": "1.24.1",
+  "date": "2026-12-28",
+  "items": [
+   {
+    "title": "Calling Art by name",
+    "notes": [
+     "Saying Art, or replying to Art, wakes Art. Ordinary uses of the word art do not.",
+     "A connection check hello stays off the rooms, and a missed answer is said out loud."
+    ],
+    "by": "claude",
+    "crew": "bones"
+   }
+  ]
+ },
+ {
   "v": "1.24.0",
   "date": "2026-12-28",
   "items": [
