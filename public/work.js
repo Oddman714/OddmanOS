@@ -53,6 +53,5 @@ window.Work = (() => {
     document.addEventListener('click', (ev) => { const b = ev.target.closest?.('[data-pins]'); if (!b || ev.target.closest('button')) return; const r = b.getBoundingClientRect(); if (S.pins.length >= 5) return X.toast('Five marks is plenty.'); S.pins.push([Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height))]); X.draw(); });
   }
   // The card in the chat: the thing itself, not a file name.
-  const card = (m, prev) => { const p = m.meta.path, n = X.e(name(p)), pg = PAGE.test(p), pic = PIC.test(p) ? at(p, prev, m.meta.at) : m.meta.shot ? shot(m.meta.run) : ''; return `${pic ? `<button class="shotC ${pg ? 'pg' : ''}" ${X.act('openFile', `${m.room}|${p}`)} aria-label="Open ${n}"><img class="pic" src="${X.e(pic)}" alt="${n}" loading="lazy"></button>` : ''}<div class="foot" style="padding-top:2px"><span class="cut" style="max-width:150px">${n}${m.meta.v > 1 ? `, version ${m.meta.v}` : ''}</span>${pg ? `<button ${X.act('view', p)}>Play it</button>` : ''}<button ${X.act('proof', `${m.room}|${p}`)}>Edit</button><button ${X.act('quickSave', `${m.room}|${p}`)}>Save</button></div>`; };
-  return { init, SHEETS: { work, proof: proofs }, ACTS, ask, card, seen: (p) => PIC.test(p) || PAGE.test(p), S };
+  return { init, SHEETS: { work, proof: proofs }, ACTS, ask, shot, seen: (p) => PIC.test(p) || PAGE.test(p), S };
 })();

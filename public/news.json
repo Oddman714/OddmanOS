@@ -1,5 +1,28 @@
 [
  {
+  "v": "1.25.0",
+  "date": "2026-12-28",
+  "items": [
+   {
+    "title": "Pictures live in the chat",
+    "notes": [
+     "Pictures show full size above the words, with copy, save and change right under them. Several at once swipe.",
+     "Documents open right in the message, and captions copy with one tap."
+    ],
+    "by": "claude",
+    "crew": "look"
+   },
+   {
+    "title": "A calmer landing page",
+    "notes": [
+     "The sharks stay out of Today and swim quieter behind your chats."
+    ],
+    "by": "claude",
+    "crew": "look"
+   }
+  ]
+ },
+ {
   "v": "1.24.1",
   "date": "2026-12-28",
   "items": [

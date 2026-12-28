@@ -77,7 +77,8 @@ curl -sS --data-binary @- '${o.reply_to}' <<'END'
 your answer
 END
 Then do what it prints. Only for real work that takes longer than a minute, say so first: curl -sS --data-binary 'Checking the trends' '${o.progress_to}'
-To put a picture or any file in the chat: curl -sS --data-binary @cover.png '${o.files_to}?name=cover.png'
+Show, don't describe: whenever your answer is about a picture, a post or a design, send the picture itself first, then your words. It appears right above them: curl -sS --data-binary @cover.png '${o.files_to}?name=cover.png'
+Documents go the same way, so he can read them here and not on your computer. Text he will paste somewhere, like a caption, goes between two lines of three backticks so one tap copies it.
 His project files, memory and past chats are at '${o.tools_at}'. Open that address to see what you can do there.${k ? '' : `
 If ${me} wants another of his Grok Bots in here, the app already does it and you change nothing: in Connections, under Grok, he taps Add another Grok Bot, names it, picks how it looks, then copies the message made for that bot and sends it to that bot. It makes its own routine and key. It never uses yours.`}`;
 async function knock(c, b) { await io.safe(c.url); let r; try { r = await io.fetch(c.url, { method: 'POST', redirect: 'error', headers: { Authorization: `Bearer ${c.key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(30000) }); } catch { throw new Error('Grok Bot could not be reached.'); } await r.text().catch(() => ''); if (r.status === 401 || r.status === 403) throw new Error('Grok did not accept the routine\'s key.'); if (r.status === 404) throw new Error('The Oddman OS routine is gone from Grok Bot.'); if (r.status === 429) throw new Error('Grok Bot is over its hourly run limit.'); if (!r.ok) throw new Error(`Grok Bot did not take the message (${r.status}). Its routine may be paused.`); }

@@ -20,7 +20,7 @@ export async function open(room, rel, at = '') {
   const g = await grab(room, String(rel || ''), at), b = g.read(TEXT_MAX + 4), doc = DOC.test(g.name), text = !doc && wordy(b); return { path: rel, at, size: g.size, ts: g.ts, doc, text: text ? b.subarray(0, TEXT_MAX).toString('utf8').replace(/\uFFFD$/, '') : null, more: text && g.size > TEXT_MAX };
 }
 export async function glimpse(room, paths) {
-  const out = {}; for (const p of (Array.isArray(paths) ? paths : []).slice(0, 60)) { try { const g = await grab(room, String(p), ''), b = g.read(700); out[p] = { size: g.size, ts: g.ts, text: !DOC.test(g.name) && g.size && wordy(b) ? b.toString('utf8').replace(/\uFFFD+$/, '').slice(0, 420) : '' }; } catch { out[p] = { gone: true }; } } return out;
+  const out = {}; for (const p of (Array.isArray(paths) ? paths : []).slice(0, 60)) { try { const g = await grab(room, String(p), ''), b = g.read(2800); out[p] = { size: g.size, ts: g.ts, text: !DOC.test(g.name) && g.size && wordy(b) ? b.toString('utf8').replace(/\uFFFD+$/, '').slice(0, 1800) : '' }; } catch { out[p] = { gone: true }; } } return out;
 }
 export const io = { run: (cmd, args, { cwd, uid, ms }) => new Promise((ok) => { const c = execFile(cmd, args, { cwd, timeout: ms, killSignal: 'SIGKILL', maxBuffer: 8e6, ...(uid ? { uid, gid: ROOM_GID } : {}), env: { PATH: process.env.PATH, HOME: cwd, LANG: 'C.UTF-8' } }, (e, o) => ok(e ? null : String(o))); c.on('error', () => ok(null)); }) };
 let line = Promise.resolve(); const busy = new Map();
