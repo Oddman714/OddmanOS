@@ -52,3 +52,4 @@ The crew and what they wear
 
 The dial
 - The menu, the crew and what they wear all sit on one dial: a rim on the left, glass bubbles riding its edge, one line icon each (24 grid, 1.75 stroke, round ends). Use Dial for any new set of choices like these. Only the chosen one is filled with color.
+- Things to wear are fitted per body in wear.js FIT and drawn by the same light. New ones need a shape, a color, a place in LIST and a fresh bake. Nothing may cut into a head, float off it at rest, or cover the eyes.

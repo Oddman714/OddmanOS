@@ -1,0 +1,22 @@
+"""Bakes the small characters' crew bodies, everything each one can wear (fitted, lit and shaded by the live shader), and the turning icons on the dial. Run: python3 tools/wear3d.py"""
+import base64, io, pathlib
+from PIL import Image
+from playwright.sync_api import sync_playwright
+P = pathlib.Path(__file__).resolve().parent.parent / 'public'
+JS = r'''async () => { const T = Cast._test, C = T.CELL, src = T.CAST(), out = {}, LOOKS = ['star', 'cloud', 'clover', 'cube', 'heart', 'shroom', 'ghost', 'gem'], F = 384;
+ const cut = (s, a, b) => { if (!s.includes(a)) throw Error('hook ' + a); return s.replace(a, () => b); };
+ const prog = (N, src) => { const cv = document.createElement('canvas'); cv.width = cv.height = N; const gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false }), p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, src]]) { const h = gl.createShader(k); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); } gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p); gl.useProgram(p); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); const U = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; U[n.replace('[0]', '')] = gl.getUniformLocation(p, n); } return { cv, gl, U, N }; };
+ const start = ({ gl, U, N }, b, z, turn) => { const r = new T.Rig(b); r.t = T.REST.t; r.spin = T.REST.spin; turn?.(r); gl.viewport(0, 0, N, N); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); r.uniforms(gl, U, [0, 0, N, N], true); gl.uniform1f(U.zm, z); gl.uniform1f(U.px, 2.24 * z / N); return r; }, fire = ({ cv, gl }) => { gl.drawArrays(gl.TRIANGLES, 0, 3); gl.finish(); return cv; };
+ const sheet = (w, h, f) => { const o = document.createElement('canvas'); o.width = w; o.height = h; const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; f(x); return o.toDataURL('image/png'); };
+ const body = prog(C * 2, cut(src, 'op=1.-w*1.1,', 'op=0.,')), over = prog(F * 2, Wear.layer(src)), S = 132, FR = 24, icon = prog(S * 2, src), light = (day) => { T.env.day = day; T.env.am = day ? [.42,.40,.55,.42,.40,.55,.40,.40,.46,.44,.42,.58] : [.24,.22,.46,.24,.24,.48,.24,.24,.32,.32,.24,.56]; };
+ for (const day of [false, true]) { light(day); const n = day ? 'day' : 'night'; out['crew-' + n] = sheet(C * 8, C, (x) => LOOKS.forEach((b, i) => { start(body, b, 1); Wear.pose(body.gl, body.U, b, 'none'); x.drawImage(fire(body), i * C, 0, C, C); }));
+  for (const b of [...T.IDS, ...LOOKS]) out[`fit-${b}-${n}`] = sheet(F * 8, F, (x) => Wear.LIST.forEach((w, i) => { start(over, b, Wear.FZ); Wear.pose(over.gl, over.U, b, w, 1); x.drawImage(fire(over), i * F, 0, F, F); })); }
+ // each thing on its own, all the way round
+ light(true); const MID = { beanie: [.80, 0, 1.62], beret: [.70, 0, 1.42], crown: [.72, 0, 1.75], flower: [.86, .06, 1.72], bow: [.72, .05, 1.72], phones: [.30, 0, 1.22], glasses: [.03, .52, 1.95], sprout: [.86, 0, 1.75] };
+ out.spin = sheet(S * FR, S * 8, (x) => Wear.LIST.forEach((w, j) => { for (let i = 0; i < FR; i++) { const a = i / FR * 2 * Math.PI, pt = .20, [cy, cz, k] = MID[w]; start(icon, 'claude', 1, (r) => { r.sp.yaw.v = a; r.sp.pitch.v = pt; r.sp.glow.v = 0; }); const { gl, U } = icon; Wear.pose(gl, U, 'o', w, 2); gl.uniform1f(U.ia, 0); gl.uniform1f(U.ib, 0); gl.uniform1f(U.ring, 0); gl.uniform1f(U.scl, k); const y1 = cy * Math.cos(pt) - cz * Math.cos(a) * Math.sin(pt); gl.uniform2f(U.pos, -k * cz * Math.sin(a), -k * y1); x.drawImage(fire(icon), i * S, j * S, S, S); } }));
+ return out; }'''
+with sync_playwright() as p:
+    b = p.chromium.launch(args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']); g = b.new_page(); g.set_default_timeout(0); g.set_content('<div></div>'); [g.add_script_tag(path=str(P / x)) for x in ('wear.js', 'cast.js')]; tot = 0
+    for n, d in g.evaluate(JS).items():
+        im = Image.open(io.BytesIO(base64.b64decode(d.split(',')[1]))).convert('RGBA'); im.save(P / (n + '.webp'), quality=86, method=6, alpha_quality=88); z = (P / (n + '.webp')).stat().st_size; tot += z; print(n, im.size, z)
+    print('all', tot); b.close()

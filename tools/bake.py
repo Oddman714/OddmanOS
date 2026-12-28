@@ -12,7 +12,7 @@ JS = r'''() => { const T = Cast._test, out = {}, C = T.CELL;
  for (const day of [false, true]) { T.env.day = day; T.env.am = day ? [.42,.40,.55,.42,.40,.55,.40,.40,.46,.44,.42,.58] : [.24,.22,.46,.24,.24,.48,.24,.24,.32,.32,.24,.56]; for (const b of ['grok', 'moon']) out['twin-' + b + '-' + (day ? 'day' : 'night')] = sheet(512, 512, (x) => x.drawImage(shoot(bare, b, true), 0, 0, 512, 512)); }
  out.rims = sheet(C * T.IDS.length, 1024, (x) => T.IDS.forEach((b, i) => [0, 1, 2, 3].forEach((k) => x.drawImage(shoot(rm, b, true, (gl, U) => gl.uniform4f(U.am4, ...[0, 1, 2, 3].map((q) => q === k ? 1 : 0))), i * C, k * C, C, C)))); T.env.am = am; return out; }'''
 with sync_playwright() as p:
-    b = p.chromium.launch(args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']); g = b.new_page(); g.set_content('<div></div>'); g.add_script_tag(path=str(P / 'cast.js'))
+    b = p.chromium.launch(args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']); g = b.new_page(); g.set_content('<div></div>'); [g.add_script_tag(path=str(P / x)) for x in ('wear.js', 'cast.js')]
     for n, d in g.evaluate(JS).items():
         im = Image.open(io.BytesIO(base64.b64decode(d.split(',')[1]))).convert('RGBA'); im.save(P / (n + '.webp'), quality=90, method=6, alpha_quality=92 if n != 'rims' else 85); print(n, im.size, (P / (n + '.webp')).stat().st_size)
     b.close()

@@ -1,5 +1,30 @@
 [
  {
+  "v": "1.22.0",
+  "date": "2026-12-27",
+  "items": [
+   {
+    "title": "Hats with a mind of their own",
+    "notes": [
+     "Everything they wear is real 3D now, shaped to fit each head.",
+     "Pom-poms swing, crowns hop, leaves flop. Pull someone around and watch."
+    ],
+    "by": "claude",
+    "crew": "look",
+    "art": "crew"
+   },
+   {
+    "title": "Lit like they are",
+    "notes": [
+     "Hats catch the same light as the bot and throw a soft shadow on them.",
+     "The icons on the dial are 3D too, and the one you pick turns."
+    ],
+    "by": "claude",
+    "crew": "bones"
+   }
+  ]
+ },
+ {
   "v": "1.21.0",
   "date": "2026-12-27",
   "items": [
