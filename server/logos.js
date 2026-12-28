@@ -1,0 +1,17 @@
+// The logo of a service, taken from the service's own site the first time it is needed and kept after that.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { DATA } from './config.js';
+import { safe } from './net.js';
+
+const DIR = path.join(DATA, 'logos'), KIND = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/x-icon': 'ico', 'image/vnd.microsoft.icon': 'ico', 'image/svg+xml': 'svg' }, going = new Map(); export const io = { safe, fetch: (u, o) => fetch(u, o) };
+async function get(u, max) { for (let i = 0; i < 4; i++) { if (!/^https:/.test(u)) throw new Error('no'); await io.safe(u); const r = await io.fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(9000), headers: { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1', Accept: '*/*' } }), to = r.headers.get('location'); if (r.status >= 300 && r.status < 400 && to) { await r.body?.cancel?.().catch(() => {}); u = new URL(to, u).href; continue; } if (!r.ok) throw new Error('no'); const a = []; let n = 0; for await (const c of r.body) { n += c.length; a.push(c); if (n > max) break; } return { u, type: (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase(), b: Buffer.concat(a), big: n > max }; } throw new Error('no'); }
+// Largest square first: the icon made for home screens, then whatever else the page names.
+export const icons = (html, base) => [...html.matchAll(/<link\b[^>]*>/gi)].map(([t]) => ({ rel: /rel\s*=\s*["']?([^"'>]+)/i.exec(t)?.[1]?.toLowerCase() || '', href: /href\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i.exec(t)?.slice(1).find(Boolean) || '', size: +(/sizes\s*=\s*["']?(\d+)/i.exec(t)?.[1] || 0) })).filter((x) => /icon/.test(x.rel) && !/mask/.test(x.rel) && x.href && !/^data:/i.test(x.href)).map((x) => { try { return { ...x, url: new URL(x.href.replace(/&amp;/g, '&'), base).href, w: /apple/.test(x.rel) ? 1000 + x.size : Math.min(x.size, 512) }; } catch { return null; } }).filter(Boolean).sort((a, b) => b.w - a.w).slice(0, 4).map((x) => x.url);
+async function find(host) { const l = []; let at = `https://${host}/`; try { const p = await get(at, 6e5); at = p.u; if (/html/.test(p.type)) l.push(...icons(p.b.toString('utf8'), at)); } catch { /* the plain addresses may still work */ } for (const x of ['/apple-touch-icon.png', '/favicon.ico']) l.push(new URL(x, at).href); for (const u of new Set(l)) { try { const r = await get(u, 4e5), k = KIND[r.type]; if (k && !r.big && r.b.length > 60) return { k, b: r.b }; } catch { /* try the next */ } } return null; }
+export async function logo(site) {
+  const host = String(site || '').toLowerCase().replace(/^www\./, ''); if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) || host.length > 120) return null; const id = crypto.createHash('sha1').update(host).digest('hex').slice(0, 16); fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
+  const have = fs.readdirSync(DIR).find((f) => f.startsWith(id + '.')); if (have) { const f = path.join(DIR, have); if (!have.endsWith('.none')) return f; if (Date.now() - fs.statSync(f).mtimeMs < 864e5) return null; fs.rmSync(f, { force: true }); }
+  if (!going.has(id)) going.set(id, find(host).catch(() => null).then((r) => { const f = path.join(DIR, `${id}.${r ? r.k : 'none'}`); fs.writeFileSync(f, r ? r.b : ''); return r ? f : null; }).finally(() => going.delete(id))); return going.get(id);
+}

@@ -24,6 +24,8 @@ import * as browse from './browse.js';
 import * as vault from './vault.js';
 import * as mail from './mail.js';
 import * as posts from './posts.js';
+import * as team from './team.js';
+import * as morning from './morning.js';
 brain.hooks.device = (a, room) => hub.act(a.id, a.act, a.v, a.who, room);
 
 const S = (description, extra = {}) => ({ type: 'string', description, ...extra });
@@ -58,6 +60,8 @@ const TOOLS = [
   def('mail_read', 'Read one email in full.', { id: S('Its id, from mail_search') }, ['id'], (c, a) => mail.read(c, a), { where: 'in' }),
   def('mail_draft', `Leave a draft in ${NAMES.you}'s Gmail for him to check and send himself. Nothing is ever sent from here.`, { to: S('Email address'), subject: S('Subject'), text: S('The email'), reply_to: S('Optional: the id of the email it answers') }, ['to', 'subject', 'text'], (c, a) => mail.draft(c, a), { where: 'in' }),
   def('post_card', `Put up or update the card for something that goes out: a post, a booking, an upload. ${NAMES.you} sees its state, time and proof in the chat and on his calendar, and approves it with one tap.`, { id: S('To update a card: its id'), title: S('Two to six words'), where: S('Which account or service, like: Instagram @complineshop'), when: S('When it goes out in his time zone, like 2026-12-30 16:30'), caption: S('The exact words that go out'), file: S('The picture or video in this room'), state: S('draft, waiting (needs his yes), booked (needs the entry number), live (needs the link or entry number), or failed', { enum: ['draft', 'waiting', 'approved', 'booked', 'live', 'failed'] }), ref: S('The entry number the service gave you'), link: S('The public link'), note: S('For failed: why, in one line') }, [], (c, a) => posts.card(c, a), { where: 'in' }),
+  def('team_status', 'Who on the team can reach what, who is capped and who is signed out, from the last check. Only what a teammate really tried counts as working.', {}, [], () => team.tell(), { read: true, where: 'both' }),
+  def('owner_busy', `When ${NAMES.you} is busy today: times only, so you can work around his day.`, {}, [], () => morning.busy(), { read: true, where: 'both' }),
   def('posts', `Everything planned, booked and posted, across all of ${NAMES.you}'s rooms.`, {}, [], (c) => posts.tell(c.room), { read: true, where: 'in' }),
   def('bring_in', 'Bring a new helper into the room as a character of its own, for one real piece of the job that deserves a specialist. They start when your turn ends. Use pass_to if someone here already fits.', { name: S('A short, friendly first name'), role: S('What they are good at, in under fifteen words'), task: S('A complete task: what to make, from which files, and what done looks like'), look: S('Optional: how they look', { enum: Object.keys(crew.LOOKS) }), runs_on: S('Optional: which AI runs them', { enum: ENGINES }) }, ['name', 'role', 'task'], (c, a) => { const x = brain.bringIn(c, a); return `${x.name} is in the room and starts when you finish.`; }, { where: 'in' }),
   def('style_me', `Change how you are here: your personality in your own words, and one thing to wear. ${NAMES.you} sees it on your character. Yours to use now and then, not in the middle of work.`, { personality: S('How you talk and what you care about, in two sentences at most. Leave out to keep it'), wear: S('Leave out to keep it', { enum: crew.WEARS }) }, [], (c, a) => { if (a.personality === undefined && a.wear === undefined) throw new Error('Say what to change.'); brain.restyle(c, a); return 'Done. That is you now.'; }, { where: 'in' }),

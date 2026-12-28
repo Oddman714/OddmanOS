@@ -48,6 +48,14 @@ Give the service at least 2 GB of memory. More helps when several bots work at o
 
 **Backup** (Settings) saves rooms, files, memory, flows and the locked vault in one file. Engine sign-ins and keys stay out. Bringing one back restarts the OS and keeps what was there in `/data/before-restore-...`.
 
+## Team check, the private brief and the spec
+
+**Skills, Team check** asks every teammate to try its own apps with one tiny look. For Claude, ChatGPT and Grok on this server, "works" also needs the look itself to have passed through the approval check. Grok Bots report for themselves.
+
+The **morning brief** can be read by your Grok Bot (Morning brief, Let ... do the reading). What it finds goes straight into the brief and never into a room. It uses its own apps in the Grok Bot app, so the approval check here cannot stop it there. Bots can ask when you are busy and get times only.
+
+**Improvement spec** writes up what a room last agreed on, in `specs/`.
+
 ## Your own apps
 
 **Add-ons** also shows the apps each bot can reach. They come from your own accounts: connect Gmail, Calendar, Drive and the rest at claude.ai, chatgpt.com or grok.com, then tap the refresh button.

@@ -1,5 +1,46 @@
 [
  {
+  "v": "1.28.0",
+  "date": "2026-12-28",
+  "items": [
+   {
+    "title": "Every app wears its own logo",
+    "notes": [
+     "Apps live in glass docks now. They spring out of their bot, lean toward your finger, and tap one to see how it is doing or fix it.",
+     "Vault, Gmail, Browser and Posts became living tiles on Add-ons."
+    ],
+    "by": "grok",
+    "crew": "look"
+   },
+   {
+    "title": "Team check in one tap",
+    "notes": [
+     "Under Skills. Each bot tries its own apps and reports back, so you see who can reach what and who is capped.",
+     "Nothing counts as working unless they really tried it."
+    ],
+    "by": "chatgpt",
+    "crew": "links"
+   },
+   {
+    "title": "A private morning brief",
+    "notes": [
+     "Your Grok Bot can read your mail, calendar and Drive for it, if you switch that on. A source that fails is named.",
+     "Only you see it. The team can ask when you are busy and gets times only."
+    ],
+    "by": "grok",
+    "crew": "links"
+   },
+   {
+    "title": "One-tap improvement spec",
+    "notes": [
+     "Turns what a room last agreed on into a clean plan, with anything unsettled marked as open."
+    ],
+    "by": "chatgpt",
+    "crew": "bones"
+   }
+  ]
+ },
+ {
   "v": "1.27.0",
   "date": "2026-12-28",
   "items": [
