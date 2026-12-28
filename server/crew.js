@@ -40,13 +40,12 @@ export function calls(text, name) {
   return false;
 }
 export const named = (text) => list().filter((c) => calls(text, c.name)).map((c) => c.id);
-export const here = (id, roomId) => { const c = get(id); if (!c) return false; settle(); const rooms = get(id)?.rooms; return !rooms?.length || rooms.includes(String(roomId || '')); };
+export const here = (id, roomId) => { const c = get(id); if (!c) return false; const rooms = (c.rooms || []).filter((r) => one('SELECT id FROM rooms WHERE id=? AND archived=0', r)); return !rooms.length || rooms.includes(String(roomId || '')); };
 export const place = (id) => { const rooms = get(id)?.rooms; if (!rooms?.length) return ''; const titles = rooms.map((r) => one('SELECT title FROM rooms WHERE id=?', r)?.title).filter(Boolean); return titles.length === 1 ? titles[0] : titles.join(', '); };
-// Existing Art stays in First light. Other crew stay unrestricted unless rooms is set.
+// Everyone on the crew works in every room unless he picks rooms for them. An early version kept Art in one room by itself; that is undone here, once.
 export function settle() {
-  const pending = list().filter((c) => c.on === 'bot' && c.name.toLowerCase() === 'art' && c.rooms == null); if (!pending.length) return;
-  const fl = one("SELECT id FROM rooms WHERE title='First light' AND archived=0"); if (!fl) return;
-  save(list().map((c) => pending.some((p) => p.id === c.id) ? { ...c, rooms: [fl.id] } : c));
+  if (kv.get('crewOpen', 0)) return; kv.set('crewOpen', 1); const fl = one("SELECT id FROM rooms WHERE title='First light' AND archived=0")?.id, pinned = (c) => c.on === 'bot' && c.name.toLowerCase() === 'art' && c.rooms?.length === 1 && (c.rooms[0] === fl || !one('SELECT id FROM rooms WHERE id=? AND archived=0', c.rooms[0]));
+  if (list().some(pinned)) save(list().map((c) => { if (!pinned(c)) return c; const { rooms, ...x } = c; return x; }));
 }
 
 /* ---------- how each one likes to be ---------- */

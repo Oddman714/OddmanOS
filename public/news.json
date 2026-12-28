@@ -1,5 +1,30 @@
 [
  {
+  "v": "1.26.0",
+  "date": "2026-12-28",
+  "items": [
+   {
+    "title": "Nobody gets stuck in one room",
+    "notes": [
+     "Everyone on the crew works in every room. Pick rooms for someone yourself if you want to.",
+     "Hold a message to send it, and its files, to another room and choose who picks it up.",
+     "Bots hand work and files between rooms and know what is going on in the others."
+    ],
+    "by": "claude",
+    "crew": "bones"
+   },
+   {
+    "title": "Bots watch, listen and react",
+    "notes": [
+     "They see your photos, watch videos, hear what is said and read documents before they answer.",
+     "Your Grok Bots can download the original of any file in the room."
+    ],
+    "by": "claude",
+    "crew": "look"
+   }
+  ]
+ },
+ {
   "v": "1.25.0",
   "date": "2026-12-28",
   "items": [

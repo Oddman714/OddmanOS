@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { DATA, UIDS, ROOM_GID, IS_ROOT } from './config.js';
+import { DATA, IS_ROOT } from './config.js';
 import * as ws from './workspace.js';
 
 const DIR = path.join(DATA, 'peek'), DOC = /\.(pdf|docx?|odt|rtf|xlsx?|ods|pptx?|odp)$/i, TEXT_MAX = 600e3, PAGES = 24;
@@ -22,7 +22,7 @@ export async function open(room, rel, at = '') {
 export async function glimpse(room, paths) {
   const out = {}; for (const p of (Array.isArray(paths) ? paths : []).slice(0, 60)) { try { const g = await grab(room, String(p), ''), b = g.read(2800); out[p] = { size: g.size, ts: g.ts, text: !DOC.test(g.name) && g.size && wordy(b) ? b.toString('utf8').replace(/\uFFFD+$/, '').slice(0, 1800) : '' }; } catch { out[p] = { gone: true }; } } return out;
 }
-export const io = { run: (cmd, args, { cwd, uid, ms }) => new Promise((ok) => { const c = execFile(cmd, args, { cwd, timeout: ms, killSignal: 'SIGKILL', maxBuffer: 8e6, ...(uid ? { uid, gid: ROOM_GID } : {}), env: { PATH: process.env.PATH, HOME: cwd, LANG: 'C.UTF-8' } }, (e, o) => ok(e ? null : String(o))); c.on('error', () => ok(null)); }) };
+export const io = { run: (cmd, args, { cwd, uid, ms }) => new Promise((ok) => { const c = execFile(cmd, args, { cwd, timeout: ms, killSignal: 'SIGKILL', maxBuffer: 8e6, ...(uid ? { uid, gid: uid } : {}), env: { PATH: process.env.PATH, HOME: cwd, LANG: 'C.UTF-8' } }, (e, o) => ok(e ? null : String(o))); c.on('error', () => ok(null)); }) };
 let line = Promise.resolve(); const busy = new Map();
 // Pages are drawn once and kept until the file changes. The work happens in a throwaway folder, as an account that owns nothing.
 export function pages(room, rel, at = '') {
@@ -33,7 +33,7 @@ export function pages(room, rel, at = '') {
   });
 }
 async function draw(g, d, done) {
-  const t = fs.mkdtempSync(path.join(os.tmpdir(), 'peek-')), uid = IS_ROOT ? UIDS.claude : 0, own = (f) => { if (uid) fs.chownSync(f, uid, ROOM_GID); };
+  const t = fs.mkdtempSync(path.join(os.tmpdir(), 'peek-')), uid = IS_ROOT ? 65534 : 0, own = (f) => { if (uid) fs.chownSync(f, uid, uid); };
   try {
     own(t); const ext = path.extname(g.name).toLowerCase(), src = path.join(t, 'in' + ext); fs.writeFileSync(src, g.read(), { mode: 0o600 }); own(src); let pdf = src;
     if (ext !== '.pdf') { await io.run('soffice', [`-env:UserInstallation=file://${t}/profile`, '--headless', '--norestore', '--convert-to', 'pdf', '--outdir', t, src], { cwd: t, uid, ms: 90e3 }); pdf = path.join(t, 'in.pdf'); if (!fs.existsSync(pdf)) throw bad('This one would not open for a preview. Save it to open it.'); }

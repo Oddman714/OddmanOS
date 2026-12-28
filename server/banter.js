@@ -23,9 +23,9 @@ export const WHO = {
 };
 const grokbotName = () => grokbot.name() || 'Grok Bot';
 export const audience = (author) => ENGINES.filter((e) => e !== author && eng.status[e].on && eng.status[e].direct !== false && !eng.resting(e, 'moon'));
-export function ask(me, m, { voice, own }) {
+export function ask(me, m, { voice, own, files }) {
   const them = m.who === 'grok' && JSON.parse(typeof m.meta === 'string' ? m.meta : JSON.stringify(m.meta || {})).bot ? grokbotName() : NAMES[m.who] || m.who;
-  return `${own ? `${them} just answered your message in the group chat.` : `${them} just said message #${m.id} in the group chat.`} Decide what a good teammate would do, and answer in exactly this form.
+  return `${own ? `${them} just answered your message in the group chat.` : `${them} just said message #${m.id} in the group chat.`} Decide what a good teammate would do, and answer in exactly this form.${files ? ' It came with files. Look at them first, and react to what is really in them.' : ''}
 Line 1: one reaction from ${EMOJI.join(' ')} or the word NONE. React the way people do: only when you mean it, and not always the same one.
 Line 2: one of these.
 - PASS, if you have nothing that changes the outcome. This is the usual answer, and the right one when a teammate has already made your point.
