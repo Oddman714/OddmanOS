@@ -175,7 +175,7 @@ async function start(r, aside) {
   const after = await ws.snapshot(r.room, `${NAMES[r.engine]}: ${r.title}`), diff = await ws.changed(r.room, before, after);
   finish(r, { ...out, opened: ctx?.opened }, { before, after, diff });
 }
-const MEDIA = /\.(png|jpe?g|webp|gif|svg|mp4|webm|mp3|wav|html?|pdf|md|csv|zip|xlsx|docx|pptx)$/i;
+const MEDIA = /\.(png|jpe?g|webp|gif|svg|mp4|webm|mov|mp3|wav|m4a|html?|pdf|md|markdown|txt|csv|tsv|zip|xlsx?|docx?|pptx?)$/i, KEEP = /\.(json|jsonl|js|mjs|cjs|jsx|ts|tsx|py|sh|css|scss|sql|yml|yaml|toml|xml|glsl|frag|vert|swift|kt|java|go|rs|rb|php|c|cpp|h|cs|lua|r|ics|woff2?|ttf|otf)$/i;
 function finish(r, out = {}, { before = '', after = '', diff = [] } = {}) {
   if (stopping) return; // a restart picks this run back up
   if (out.limit) eng.rest(r.engine, banter.back(out.error)); else if (!out.error && !out.stopped && !out.bot && eng.status[r.engine].rest) eng.rest(r.engine, 0);
@@ -187,7 +187,10 @@ function finish(r, out = {}, { before = '', after = '', diff = [] } = {}) {
   const shown = trail.length || diff.length ? work.keep(r, trail, { before, after, diff: diff.filter((d) => !d.path.startsWith('uploads/')), t0: t0 || end, end }) : ''; if (shown || trail.length) meta.work = true;
   const said = text ? say(r.room, r.engine, text, { meta }) : null; if (said) { /* the team hears it below */ } else if (ok && diff.length) say(r.room, r.engine, 'Done.', { meta });
   const cards = made.filter((d) => MEDIA.test(d.path)).sort((a, b) => (b.path === shown) - (a.path === shown)); if (shown && !cards.some((c) => c.path === shown)) cards.unshift({ path: shown, how: 'M' }); // a page whose script or style changed is shown too
-  for (const f of cards.slice(0, 6)) { const m = say(r.room, r.engine, '', { kind: 'file', meta: { path: f.path, run: r.id, isNew: f.how === 'A', ...(work.seen(f.path) ? { v: Math.max(1, work.count(r.room, f.path)), at: after } : {}), ...(r.crew ? asCrew(r.crew) : out.bot ? { bot: true } : {}) } }); if (f.path === shown && /\.html?$/i.test(f.path)) work.shoot(r, f.path).then((ok) => { if (ok) edit(m.id, { ...m.meta, shot: true }); }); }
+  // Pictures and pages each get their own card. Everything else they made comes as one tidy pack.
+  const by = r.crew ? asCrew(r.crew) : out.bot ? { bot: true } : {}, see = cards.filter((d) => work.seen(d.path)).slice(0, 6), rest = [...cards.filter((d) => !work.seen(d.path)), ...made.filter((d) => d.how === 'A' && !MEDIA.test(d.path) && KEEP.test(d.path) && !/(^|\/)(\.|node_modules\/|package-lock)/.test(d.path) && !cards.some((c) => c.path === d.path))];
+  for (const f of see) { const m = say(r.room, r.engine, '', { kind: 'file', meta: { path: f.path, run: r.id, isNew: f.how === 'A', v: Math.max(1, work.count(r.room, f.path)), at: after, ...by } }); if (f.path === shown && /\.html?$/i.test(f.path)) work.shoot(r, f.path).then((ok) => { if (ok) edit(m.id, { ...m.meta, shot: true }); }); }
+  if (rest.length) say(r.room, r.engine, '', { kind: 'file', meta: { path: rest[0].path, run: r.id, isNew: rest[0].how === 'A', at: after, ...(rest.length > 1 ? { files: rest.slice(0, 8).map((d) => d.path), ...(rest.length > 8 ? { over: rest.length - 8 } : {}) } : { v: Math.max(1, work.count(r.room, rest[0].path)) }), ...by } });
   log(r.engine, r.room, out.stopped ? `Stopped: ${r.title}` : ok ? `Finished: ${r.title}${diff.length ? ` (${diff.length} files)` : ''}` : `Hit a problem: ${out.error}`);
   let moved = false;
   if (!ok && !out.stopped) {

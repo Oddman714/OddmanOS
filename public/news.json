@@ -1,5 +1,29 @@
 [
  {
+  "v": "1.24.0",
+  "date": "2026-12-28",
+  "items": [
+   {
+    "title": "Files open right here",
+    "notes": [
+     "Documents, code, tables, pictures, PDFs, Word and slides all open inside the app, properly laid out.",
+     "Copy, Save and Change sit at the bottom of every file."
+    ],
+    "by": "claude",
+    "crew": "look"
+   },
+   {
+    "title": "Tidier file cards",
+    "notes": [
+     "A file shows a peek of what is inside, with Copy and Save on the card.",
+     "Code in chat has its own Copy button, and Files has search and types."
+    ],
+    "by": "claude",
+    "crew": "bones"
+   }
+  ]
+ },
+ {
   "v": "1.23.0",
   "date": "2026-12-28",
   "items": [
