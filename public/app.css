@@ -420,3 +420,13 @@ x-dg{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;will-ch
 .todoL{display:grid}.todoL .td{display:flex;align-items:center;gap:12px;min-height:56px;padding:9px 0;border-top:1px solid var(--line)}.todoL .td:first-child{border-top:0}.tdI{flex:none;font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 0 0 1.700px color-mix(in srgb,var(--ink) 32%,transparent)}.td.done .tdI{background:#2f8f63;color:#fff;box-shadow:none}.td.now .tdI{box-shadow:none;border:2px solid var(--fill);border-top-color:#8a7bff;animation:turn 1s linear infinite}@keyframes turn{to{transform:rotate(1turn)}}.td:is(.ask,.yours) .tdI{box-shadow:none;background:#ff9a3d;color:#1c1206;font-weight:700;font-size:14px}.td.soon .tdI{box-shadow:inset 0 0 0 2px #46b98a;color:#2f8f63}.td.done .b{opacity:.62}.calm .td.now .tdI,.calm .shine{animation:none}.goC{display:grid;gap:12px}
 @media(max-height:700px){.decs{margin-top:8px}.peek .pkH{height:46px}.peek .pkB{top:46px}}
 @media(max-width:379px){[data-k=hand] .seg button{font-size:13px}}
+
+.pcR{display:grid;grid-template-columns:repeat(3,1fr);margin:0;padding:11px 0 0;list-style:none;border-top:1px solid var(--line)}
+.pcR li{position:relative;display:grid;align-content:start;justify-items:center;text-align:center;gap:1px;font-size:13px;color:var(--sub);min-width:0}
+.pcR li i{width:22px;height:22px;border-radius:50%;background:var(--fill);display:grid;place-items:center;font:700 12px/1 inherit;font-style:normal;margin-bottom:4px;position:relative;z-index:1}
+.pcR li small{font-size:12px;color:var(--sub);line-height:1.25}
+.pcR li.ok,.pcR li.no{color:var(--ink)}
+.pcR li.ok i{background:#1fa463;color:#fff}.pcR li.no i{background:#c9462c;color:#fff}
+.pcR svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.700;stroke-linecap:round;stroke-linejoin:round}
+.pcR li:not(:last-child):after{content:"";position:absolute;top:10px;left:calc(50% + 15px);right:calc(-50% + 15px);height:2px;border-radius:2px;background:var(--fill)}
+.pcR li.thru:after{background:#1fa463}

@@ -1,12 +1,14 @@
 // Your own Grok Bot, on your own subscription. He pastes one short message to it, and the bot connects itself:
 // it reads the steps here, makes a routine that this app can wake, hands over the routine's address and key, and sends its answers back with a plain web request.
+import crypto from 'node:crypto';
 import { kv, secret, uid } from './db.js';
 import { emit } from './bus.js';
 import { NAMES } from './config.js';
 import { okSite, safe } from './net.js';
 
 const me = NAMES.you, base = () => kv.get('grokbot-base', ''), WINDOW = 60 * 6e4;
-export const io = { fetch: (u, o) => fetch(u, o), safe, late() {}, down() {} };
+export const io = { fetch: (u, o) => fetch(u, o), safe, late() {}, down() {}, missed() {} };
+const same = (a, b) => { const h = (x) => crypto.createHash('sha256').update(String(x)).digest(); return crypto.timingSafeEqual(h(a), h(b)); };
 export const tickets = new Map(), late = new Map(); // open jobs by ticket, and jobs the moon already picked up. Nothing works without a ticket.
 // One line per bot: the plain one is the sun, and each Grok Bot on the crew has a line of its own.
 function make(k) {
@@ -86,12 +88,12 @@ curl -sS -G --data-urlencode 'path=uploads/reel.mp4' '${o.see_at}'
 To download the original, for example to post or edit it:
 curl -sS -G --data-urlencode 'path=uploads/reel.mp4' -o reel.mp4 '${o.get_at}'
 Never ask him to send a file again that is already here, or to repeat himself in another chat. If he approved something specific above, that approval still counts for exactly that, and for nothing else. Use your own apps and tools for it as you normally would, say plainly when it is done, and give the proof, like an entry number. For anything that goes out (a post, a booking) use the tool post_card, so he sees one card with its state, time and proof. If you are signed out somewhere on your own computer, use browser_open and sign_in instead: his own browser with his saved logins, where the password is never shown to you.
-His project files, memory, past chats and other rooms are at '${o.tools_at}'. Open that address to see what you can do there.${k ? '' : `
-If ${me} wants another of his Grok Bots in here, the app already does it and you change nothing: in Add-ons, under Grok, he taps Add another Grok Bot, names it, picks how it looks, then copies the message made for that bot and sends it to that bot. It makes its own routine and key. It never uses yours.`}`;
+His project files, memory, past chats and other rooms are at '${o.tools_at}'. Open that address to see what you can do there. That one closes with this message. Your desk stays open any time, also when nobody wrote to you: rooms, files, bookings and what is still missing proof. Open it with your own routine key, which you never print: curl -sS -H "Authorization: Bearer $ROUTINE_WEBHOOK_SECRET_<ID>" '${root()}/desk'${k ? '' : `
+If ${me} wants another of his Grok Bots in here, use the tool invite_bots with their names. He says yes once, and you get a setup message to pass on to each of them. Each makes its own routine and key and never uses yours. After that they answer here as themselves, and pass_to reaches them by name.`}`;
 async function knock(c, b) { await io.safe(c.url); let r; try { r = await io.fetch(c.url, { method: 'POST', redirect: 'error', headers: { Authorization: `Bearer ${c.key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(30000) }); } catch { throw new Error('Grok Bot could not be reached.'); } await r.text().catch(() => ''); if (r.status === 401 || r.status === 403) throw new Error('Grok did not accept the routine\'s key.'); if (r.status === 404) throw new Error('The Oddman OS routine is gone from Grok Bot.'); if (r.status === 429) throw new Error('Grok Bot is over its hourly run limit.'); if (!r.ok) throw new Error(`Grok Bot did not take the message (${r.status}). Its routine may be paused.`); }
 // Same shape as a turn from any other engine, so the rest of the OS cannot tell the difference.
 function turn(r, say, { first = 1e5, slow = 2e4, most = 45 * 60e3 } = {}) {
-  const c = cfg(), id = uid(14), who = name() || 'Your Grok Bot'; let end, t1, t2, t3, t4, t5; const done = new Promise((ok) => { end = (o) => { if (!tickets.has(id)) return; tickets.delete(id); for (const t of [t1, t2, t3, t4, t5]) clearTimeout(t); if (o.away && r.ctx.room && (o.sent || k)) { late.set(id, { room: r.ctx.room, k }); setTimeout(() => late.delete(id), 45 * 6e4).unref(); } const { sent, ...x } = o; ok({ text: '', sid: '', error: '', ...x }); }; });
+  const c = cfg(), id = uid(14), who = name() || 'Your Grok Bot'; let end, t1, t2, t3, t4, t5; const done = new Promise((ok) => { end = (o) => { if (!tickets.has(id)) return; tickets.delete(id); for (const t of [t1, t2, t3, t4, t5]) clearTimeout(t); if (o.away && r.ctx.room && (o.sent || k)) { late.set(id, { room: r.ctx.room, k }); setTimeout(() => { if (late.delete(id)) io.missed(r.ctx.room, k); }, 45 * 6e4).unref(); } const { sent, ...x } = o; ok({ text: '', sid: '', error: '', ...x }); }; });
   const alive = () => { for (const t of [t1, t3, t4, t5]) clearTimeout(t); }; tickets.set(id, { ...r.ctx, k, ext: true, alive, progress: (t) => { alive(); say.tool(t); }, reply: (t) => end({ text: t }) });
   t1 = setTimeout(() => end({ error: `${who} is still waking up. The answer will land here when it comes.`, away: true, sent: true }), first); t2 = setTimeout(() => end({ error: `${who} ran out of time.` }), most); t3 = setTimeout(() => say.tool(`${who} is waking up`), 20e3); t4 = setTimeout(() => say.tool('Still waiting. If it needs your yes, it asks in the Grok Bot app'), 45e3); say.tool(`Asking ${name() || 'your Grok Bot'}`);
   const o = { reply_to: `${root()}/reply/${id}`, progress_to: `${root()}/progress/${id}`, files_to: `${root()}/file/${id}`, tools_at: `${root()}/tools/${id}`, get_at: `${root()}/get/${id}`, see_at: `${root()}/see/${id}` };
@@ -105,7 +107,7 @@ function test() {
   turn({ ctx: { run: '', room: '', engine: 'grok', depth: 0, test: true }, prompt: 'This is a connection check. Send back a friendly hello, one line long. This hello is not posted to any room.' }, { tool() {} }, { first: 300e3, most: 300e3 }).done.then((o) => { const c = cfg(); if (!c || c.url !== u) return; const ok = !!o.text; kv.set(K, { ...c, ok }); set({ test: ok ? 'ok' : 'failed', note: ok ? o.text.slice(0, 200) : `${/waking up/.test(o.error) ? 'It has the message but never answered.' : o.error} ${/waking up/.test(o.error) ? 'Look in the Grok Bot app for a card asking you to approve something, and choose Always allow.' : ''}`.trim() }); }); return {};
 }
 function drop() { for (const t of [...tickets.values()]) if (t.k === k) t.reply(''); for (const [i, l] of late) if (l.k === k) late.delete(i); seat?.leave('Bye'); seats.clear(); kv.set(K, null); kv.set(k ? `grokbot-link:${k}` : 'grokbot-link', null); kv.set(door, 0); set({ test: '', note: '' }); }
-return { k, ready, link: () => secret(k ? `grokbot-link:${k}` : 'grokbot-link'), on, view, pair, steps, connect, rename, save, stay, next, turn, test, drop, name, state };
+return { k, pairing, holds: (x) => { const c = cfg(); return !!(c?.ok && c.key && x) && same(c.key, x); }, ready, link: () => secret(k ? `grokbot-link:${k}` : 'grokbot-link'), on, view, pair, steps, connect, rename, save, stay, next, turn, test, drop, name, state };
 }
 const lines = new Map([['', make('')]]), main = lines.get('');
 export const of = (k = '') => { if (!lines.has(k)) lines.set(k, make(k)); return lines.get(k); };

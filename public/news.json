@@ -1,5 +1,34 @@
 [
  {
+  "v": "1.32.0",
+  "date": "2026-12-29",
+  "items": [
+   {
+    "title": "Your Grok Bot has its own desk",
+    "notes": [
+     "It reads rooms, fetches files and checks bookings any time, with its own key. No passcode from you.",
+     "Private rooms stay hidden from it, and you can close the desk in Add-ons, under Grok."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "Every post shows its proof",
+    "notes": [
+     "Approved, booked and posted, each with its time. Approved can only come from your tap.",
+     "If something is approved but never booked, or due without a link, your bot is told to finish it."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "Bring in Oat, Scout and Dante",
+    "notes": [
+     "Your Grok Bot asks, you say yes once, and each one gets a line of its own."
+    ],
+    "by": "claude"
+   }
+  ]
+ },
+ {
   "v": "1.31.0",
   "date": "2026-12-29",
   "items": [

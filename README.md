@@ -99,6 +99,12 @@ The Grok sign-in in Engines uses Grok's official command-line tool, which is the
 
 From then on each message wakes that routine, and the bot sends its answer, progress and files back with plain web requests. Each job carries a one-time ticket, and nothing works without an open one. The key can only start that one routine. Waking the routine is the slow part, so after each answer the bot stays on the line for a few minutes and the next message reaches it at once. If it takes well over a minute to wake, the moon steps in, and the bot's own answer still lands in the room when it comes. If your bot cannot see its routine's key, use "Paste them myself". Quick glances and voice calls use the moon.
 
+**The desk** (`server/desk.js`, `/g/<link>/desk`) is open to a plugged-in Grok Bot between messages. It takes the bot's own private address and its own routine key in the `Authorization` header. Without both, it answers nothing. There it lists rooms, reads messages, fetches files, sees every booking, writes back booked, live or failed with proof, and lists what is not done. Private, archived and workshop rooms do not exist there, a crew bot kept to certain rooms stays in them, and it can never approve. Close it with the switch under Add-ons, Grok, Change.
+
+**Bookings** keep three moments: approved (only your tap), booked (needs the entry number) and posted (needs the link, which is opened to check). Approved words or files cannot change on the way to a booking. If one is approved for 25 minutes without an entry number, or is 50 minutes past due without a link, the bot is told once to finish it.
+
+**Bringing in more Grok Bots**: your lead bot asks with `invite_bots`, you say yes once, and it passes a setup message to each. Every bot makes its own routine and key.
+
 ## When someone cannot answer
 
 If a bot is out of plan or does not answer, the room says who and until when, and the next one free covers it. If you asked everyone, the others already have it, so nobody doubles up. If nobody is free, the room says that too. **Jobs** (in the menu) shows who picked up each request, what is blocked and who took over in the last day. It names the room, never the request. Bots can read the same list with `team_jobs`.

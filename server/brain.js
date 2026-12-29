@@ -32,6 +32,7 @@ export const moonRun = (r) => r.engine === 'grok' && !r.crew && (!grokbot.on() |
 
 /* ---------- messages ---------- */
 const row = (m) => m && ({ ...m, meta: JSON.parse(m.meta), rx: banter.on(m.id) });
+grokbot.io.missed = (room, k) => { if (one('SELECT id FROM rooms WHERE id=?', room)) say(room, 'o', `${k ? crew.nameOf(k) : sunName()} never came back with an answer. It is on its list of things that are not done.`, { kind: 'note' }); };
 grokbot.io.late = (room, text, k) => { if (one('SELECT id FROM rooms WHERE id=?', room)) say(room, 'grok', text, { meta: k ? asCrew(k) : { bot: true } }); };
 const asCrew = (id) => ({ as: id, asName: crew.nameOf(id) }), runsOn = (id) => { const c = crew.get(id); return c.on === 'bot' ? 'grok' : c.on; }; // the sun answering after the moon stepped in
 export function say(room, who, text, { kind = 'chat', meta = {} } = {}) {
@@ -301,7 +302,7 @@ export function react(id, who, x, wait = 3000) {
 export function weigh(id) { const m = one('SELECT * FROM messages WHERE id=?', Number(id)); if (!m) throw new Error('That message is gone.'); const who = banter.audience(m.who); if (!who.length) throw new Error('Nobody else is free right now.'); for (const e of who) queue({ room: m.room, engine: e, task: `${NAMES.you} wants your honest take on ${m.who === 'you' ? 'his own message' : `${nameOf(m)}'s message`} #${m.id}: "${m.text.slice(0, 2000)}". Say what is right, what is wrong or missing, and what you would do instead, in two or three sentences. Check facts before you claim them.`, title: 'Second opinion', depth: 3, chain: m.id }); return { asked: who.map((e) => NAMES[e]) }; }
 export const setTalk = (id, on) => { const r = room(id); run('UPDATE rooms SET talk=? WHERE id=?', +!!on, r.id); if (!on) hush(r.id); emit('refresh', 'rooms'); };
 
-export const hooks = { shop() {}, shopTouched() {}, shopBrief: () => '', device() {}, flowStep() {}, watching: () => false, rules: () => [], reviewDone() {}, board() {}, boardOpen() {}, boardAnswer() {}, flowAnswer() {}, flowNew() {} };
+export const hooks = { invite: () => 'Left it.', shop() {}, shopTouched() {}, shopBrief: () => '', device() {}, flowStep() {}, watching: () => false, rules: () => [], reviewDone() {}, board() {}, boardOpen() {}, boardAnswer() {}, flowAnswer() {}, flowNew() {} };
 export function stop(id) { const r = one('SELECT * FROM runs WHERE id=?', String(id)); if (!r) return; if (r.status === 'queued') { finish(r, { stopped: true }); return; } const l = live.get(id); if (l) { l.cancel = true; l.stop?.(); } }
 export function retry(id) { const r = one("SELECT * FROM runs WHERE id=? AND status IN ('failed','stopped')", String(id)); if (!r) throw new Error('That one is not waiting for a retry.'); return queue({ room: r.room, engine: r.engine, model: r.model, pace: r.pace, task: r.task, title: r.title, depth: r.depth, auto: !!r.auto, files: JSON.parse(r.files), review: r.review, side: r.side, crew: crew.get(r.crew) ? r.crew : '' }); }
 // Hands a job to someone on the crew, or brings a new helper in for it.
@@ -342,6 +343,7 @@ export async function decide(id, ok) {
   if (a.type === 'tool') { const w = waiting.get(d.id); waiting.delete(d.id); if (!w) return 'That one had already timed out, so nothing was done.'; w.ok(ok); return ok ? `${NAMES[d.who]} is doing it.` : 'Stopped. Nothing was changed.'; }
   if (a.type === 'board') { hooks.boardAnswer(a, ok); return ok ? 'On it.' : 'Stopped there.'; }
   if (a.type === 'device') { if (!ok) { say(d.room, 'o', 'Left it alone.', { kind: 'note' }); return 'Left it alone.'; } try { const t = await hooks.device(a, d.room); say(d.room, 'o', t, { kind: 'note' }); return t; } catch (e) { say(d.room, 'o', `That did not go through. ${e.message}`, { kind: 'note' }); throw e; } }
+  if (a.type === 'invite') return hooks.invite(d, a, ok);
   if (a.type === 'newflow') { if (!ok) return 'Left it.'; hooks.flowNew(a.flow); return 'It is on.'; }
   if (a.type === 'flow') { hooks.flowAnswer(a, ok); return ok ? 'On it.' : 'Stopped there.'; }
   say(d.room, 'you', `${d.title} ${ok ? d.yes : d.no}.`, {});

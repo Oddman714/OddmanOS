@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS proposals(id INTEGER PRIMARY KEY AUTOINCREMENT, kind 
 `);
 if (!db.prepare('PRAGMA table_info(runs)').all().some((c) => c.name === 'review')) db.exec('ALTER TABLE runs ADD COLUMN review INTEGER DEFAULT 0');
 if (!db.prepare('PRAGMA table_info(rooms)').all().some((c) => c.name === 'site')) db.exec("ALTER TABLE rooms ADD COLUMN site TEXT DEFAULT ''");
+db.exec('CREATE TABLE IF NOT EXISTS post_steps(post TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE, state TEXT NOT NULL, ts INTEGER NOT NULL, who TEXT DEFAULT \'\', proof TEXT DEFAULT \'\', PRIMARY KEY(post, state));');
 for (const [t, c, d] of [['rooms', 'talk', 'INTEGER DEFAULT 1'], ['runs', 'peek', 'INTEGER DEFAULT 0'], ['runs', 're', 'INTEGER DEFAULT 0'], ['runs', 'chain', 'INTEGER DEFAULT 0']]) if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
 
 db.exec(`CREATE TABLE IF NOT EXISTS boards(id TEXT PRIMARY KEY, room TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, lead TEXT NOT NULL, goal TEXT NOT NULL, status TEXT NOT NULL, steps TEXT NOT NULL, at INTEGER DEFAULT 0, adds INTEGER DEFAULT 0, note TEXT DEFAULT '', created INTEGER, ended INTEGER DEFAULT 0);`);
@@ -50,7 +51,7 @@ CREATE TABLE IF NOT EXISTS signals(day TEXT NOT NULL, k TEXT NOT NULL, n REAL NO
 for (const [t, c, d] of [['rooms', 'shop', 'INTEGER DEFAULT 0'], ['runs', 'shop', "TEXT DEFAULT ''"], ['runs', 'side', "TEXT DEFAULT ''"], ['runs', 'cover', "TEXT DEFAULT ''"], ['runs', 'crew', "TEXT DEFAULT ''"]]) if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
 
 db.exec(`CREATE TABLE IF NOT EXISTS posts(id TEXT PRIMARY KEY, room TEXT NOT NULL, who TEXT NOT NULL, crew TEXT DEFAULT '', msg INTEGER DEFAULT 0, title TEXT NOT NULL, place TEXT DEFAULT '', words TEXT DEFAULT '', file TEXT DEFAULT '', at INTEGER DEFAULT 0, state TEXT NOT NULL, ref TEXT DEFAULT '', url TEXT DEFAULT '', seen TEXT DEFAULT '', note TEXT DEFAULT '', asked INTEGER DEFAULT 0, ts INTEGER);`);
-for (const [t, c, d] of [['rooms', 'private', 'INTEGER DEFAULT 0'], ['updates', 'big', "TEXT DEFAULT '[]'"], ['updates', 'auto', 'INTEGER DEFAULT 0'], ['ideas', 'big', 'INTEGER DEFAULT 0']]) if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
+for (const [t, c, d] of [['rooms', 'private', 'INTEGER DEFAULT 0'], ['updates', 'big', "TEXT DEFAULT '[]'"], ['updates', 'auto', 'INTEGER DEFAULT 0'], ['ideas', 'big', 'INTEGER DEFAULT 0'], ['posts', 'nudged', 'INTEGER DEFAULT 0']]) if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
 
 const cache = new Map();
 const st = (sql) => { let s = cache.get(sql); if (!s) cache.set(sql, s = db.prepare(sql)); return s; };
