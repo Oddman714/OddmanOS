@@ -1,5 +1,36 @@
 [
  {
+  "v": "1.30.0",
+  "date": "2026-12-29",
+  "items": [
+   {
+    "title": "New life behind the glass",
+    "notes": [
+     "Rays, jellyfish, whales, a dragon and planets join the sharks. They shuffle by themselves: one leaves, the next arrives.",
+     "Pick a favorite in Settings. The home page keeps its waves."
+    ],
+    "by": "grok",
+    "crew": "look"
+   },
+   {
+    "title": "A menu that makes sense",
+    "notes": [
+     "The dial now goes Talk, Work, Team and System, with like things side by side. Tap a name on top to jump there."
+    ],
+    "by": "claude",
+    "crew": "look"
+   },
+   {
+    "title": "Face ID that looks for you",
+    "notes": [
+     "A net of light gathers into a face, turns, finds you and opens the door."
+    ],
+    "by": "chatgpt",
+    "crew": "look"
+   }
+  ]
+ },
+ {
   "v": "1.29.0",
   "date": "2026-12-28",
   "items": [

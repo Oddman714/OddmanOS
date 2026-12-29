@@ -469,3 +469,7 @@ test('the widget script and its loader run the way Scriptable runs them', async 
   await run(); assert.deepEqual(made.actions, ['arm|p1|abc']); await run({ args: { widgetAction: { id: 'arm|p1|abc' } } }); await run(); assert.deepEqual(made.actions, ['yes|p1|abc', 'no|p1']); await run({ args: { widgetAction: { id: 'yes|p1|abc' } } }); assert.ok(calls.includes('/yes{"id":"p1","ask":"abc"}')); await run(); assert.ok(made.says.includes('Approved Open house.'));
   assert.equal(await run({ args: { shortcutParameter: 'two plus two' } }), 'Four.'); assert.equal(out, 'Four.'); await run({ args: { shortcutParameter: 'voice' } }); assert.equal(spoke, 'Four.'); status = 404; await run(); assert.ok(made.says.includes('Offline')); assert.ok(made.says.some((t) => /Open house|need/.test(t)));
 });
+test('every place on the dial belongs to exactly one group', () => {
+  const s = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), groups = [...s.match(/const GROUPS = (\[\[.*?\]\]\])/)[1].matchAll(/\[('[a-z]+'(?:, '[a-z]+')*)\]\]/g)].flatMap((m) => m[1].match(/[a-z]+/g)), body = s.slice(s.indexOf('const menu0'), s.indexOf('Dial.on.menu')), keys = [...body.matchAll(/\{ k: '([a-z]+)'/g)].map((m) => m[1]);
+  assert.equal(new Set(groups).size, groups.length); assert.deepEqual([...groups].sort(), [...keys].sort()); const icons = fs.readFileSync(new URL('../public/dial.js', import.meta.url), 'utf8'); for (const k of keys) assert.ok(icons.includes(`"${k}": `), k);
+});
