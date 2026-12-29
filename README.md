@@ -179,3 +179,9 @@ Room settings, **Open it in the Claude app** uses Claude's own Remote Control. T
 - Only the large character is live 3D, and it draws straight to the screen.
 - Motion is the app's own setting (grid, Motion), Full by default. It does not follow the phone's Reduce Motion setting.
 - Wide soft shadows are the most expensive thing on screen in WebKit. Keep them tight, and off anything that moves.
+
+## Sending, waiting and the microphone
+
+- Every message he sends gets its own id, shows at once and stays on the phone until the server has it (`sendOut` in `public/app.js`). The server recognizes a repeat by that id, so a retry never posts twice. Every request has a time limit.
+- `pump` in `server/brain.js`: what he asked for goes first and may use one place more than background work, a call three. Grok Bots work on their own computer, so they take no place and never hold a room. Claude, ChatGPT and the quick Grok still take turns with a room's files, and calls and Answer now are answered beside the work without changing files.
+- `public/vox.js` replaces sound that iOS paused, and gives up after three seconds of no input instead of listening forever.

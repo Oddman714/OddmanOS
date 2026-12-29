@@ -95,12 +95,14 @@ export function pickAloud(text, roomId) {
   return up.find((e) => !said.includes(e)) || said[said.length - 1] || pick(text, roomId);
 }
 const MENTION = { grokbot: 'grok', sun: 'grok', moon: 'moon', claude: 'claude', chatgpt: 'chatgpt', gpt: 'chatgpt', chat: 'chatgpt', grok: 'grok' };
-export function send(roomId, { text = '', to = 'o', model = '', pace = '', files = [], voice = false, re = 0, lead = false } = {}) {
-  const r = room(roomId); text = String(text).trim().slice(0, 40000);
+// His phone may send the same message twice when the signal drops halfway. The second one finds the first.
+export const sentAs = (cid) => /^[\w-]{8,40}$/.test(cid || '') ? row(one("SELECT * FROM messages WHERE who='you' AND id>(SELECT coalesce(max(id),0)-3000 FROM messages) AND json_extract(meta,'$.cid')=?", cid)) : null;
+export function send(roomId, { cid = '', text = '', to = 'o', model = '', pace = '', files = [], voice = false, re = 0, lead = false } = {}) {
+  const twin = sentAs(cid); if (twin) return twin; const r = room(roomId); text = String(text).trim().slice(0, 40000);
   files = files.filter((f) => typeof f === 'string').slice(0, 10).map((f) => path.relative(fs.realpathSync(ws.ensure(roomId)), ws.safe(roomId, f)));
   if (!text && !files.length) throw new Error('Type something first.');
   hush(roomId); if (voice) yieldTo(roomId); const q = re ? one('SELECT id, who, text, meta FROM messages WHERE id=? AND room=?', Number(re), roomId) : null;
-  const m = say(roomId, 'you', text, { meta: { files, to, ...(q ? { re: { id: q.id, who: q.who, ...(metaOf(q)?.as ? { as: metaOf(q).as, asName: metaOf(q).asName } : {}), text: q.text.slice(0, 140) } } : {}) } }); if (q && to === 'o' && !metaOf(q)?.as && ENGINES.includes(q.who) && eng.status[q.who].on) to = q.who === 'grok' && !byBot(q) ? 'moon' : q.who;
+  const m = say(roomId, 'you', text, { meta: { files, to, ...(/^[\w-]{8,40}$/.test(cid) ? { cid } : {}), ...(q ? { re: { id: q.id, who: q.who, ...(metaOf(q)?.as ? { as: metaOf(q).as, asName: metaOf(q).asName } : {}), text: q.text.slice(0, 140) } } : {}) } }); if (q && to === 'o' && !metaOf(q)?.as && ENGINES.includes(q.who) && eng.status[q.who].on) to = q.who === 'grok' && !byBot(q) ? 'moon' : q.who;
   // Naming Grok means the moon. Everything else that would wake Grok wakes the sun, and the sun answers to its own name too.
   const own = grokbot.on() && grokbot.name() ? grokbot.name().replace(/[^\p{L}\p{N} ]/gu, '.') : '', hey = '^(?:(?:hey|hi|ok|okay|yo),? +)?', spoken = !grokbot.on() || to !== 'o' || q ? '' : own && new RegExp(`${hey}@?${own}(?![\\p{L}\\p{N}])`, 'iu').test(text) ? 'grok' : new RegExp(`${hey}grok(?! ?bot)\\s*[,:!?]`, 'i').test(text) || /\b(?:ask|let|have|want|use|get) (?:grok(?! ?bot)|the moon)\b/i.test(text) ? 'moon' : '';
   const at = [...new Set([...text.matchAll(/(?:^|\s)@(claude|chatgpt|gpt|chat|grok ?bot|grok|sun|moon|all|everyone)\b/gi)].map((x) => x[1].toLowerCase().replace(' ', '')))];
@@ -146,17 +148,34 @@ export function queue({ room: roomId, engine, model = '', pace = '', task, title
   run("INSERT INTO runs(id,room,engine,model,pace,task,title,status,depth,auto,voice,flowrun,step,files,created,review,peek,re,chain,board,shop,side,cover,crew) VALUES(?,?,?,?,?,?,?,'queued',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", id, roomId, engine, model, ['quick', 'deep'].includes(pace) ? pace : '', task, title || task.slice(0, 80), depth, +auto, Number(voice) || 0, flowrun, step, JSON.stringify(files), Date.now(), Number(review) || 0, peek, re, chain, board, shop, engine === 'grok' && side === 'moon' ? 'moon' : '', cover, hand);
   emit('runs', running()); setImmediate(pump); return id;
 }
-export const running = () => all("SELECT r.id, r.room, r.engine, r.title, r.status, r.started, r.peek, r.voice, r.board, r.side, r.crew, r.review, m.shop, m.title AS place FROM runs r JOIN rooms m ON m.id=r.room WHERE r.status IN ('queued','running') ORDER BY r.created").map((r) => ({ ...r, moon: moonRun(r), aside: !!live.get(r.id)?.aside, text: live.get(r.id)?.text || '', tool: live.get(r.id)?.tool || '', steps: live.get(r.id)?.steps?.slice(-4).map((s) => s[0]) || [], count: live.get(r.id)?.steps?.length || 0, helpers: helpers(live.get(r.id)), secs: r.started ? Math.round((Date.now() - r.started) / 1000) : 0 }));
+export const running = () => all("SELECT r.id, r.room, r.engine, r.title, r.status, r.started, r.peek, r.voice, r.board, r.side, r.crew, r.review, r.chain, r.auto, r.flowrun, m.shop, m.title AS place FROM runs r JOIN rooms m ON m.id=r.room WHERE r.status IN ('queued','running') ORDER BY r.created").map((r) => ({ ...r, moon: moonRun(r), aside: !!live.get(r.id)?.aside, far: isFar(r), text: live.get(r.id)?.text || '', tool: live.get(r.id)?.tool || '', steps: live.get(r.id)?.steps?.slice(-4).map((s) => s[0]) || [], count: live.get(r.id)?.steps?.length || 0, helpers: helpers(live.get(r.id)), secs: r.started ? Math.round((Date.now() - r.started) / 1000) : 0 }));
 export const watching = (id) => live.get(id);
 const helpers = (L) => [...new Set((L?.steps || []).map((s) => s[0]).filter((t) => t.startsWith('Helper: ')))].slice(-4).map((t) => t.slice(8));
 // What the bot said between two steps belongs to the next step, so the story of the work reads in order.
 const mark = (L, t) => { const said = L.text === L.said ? '' : L.said && L.text.startsWith(L.said) ? L.text.slice(L.said.length) : L.text; L.said = L.text; const p = L.steps[L.steps.length - 1], note = said.trim().slice(0, 700); if (p?.[0] === t && !note) p[2]++; else if (L.steps.length < 200) L.steps.push([t, Date.now(), 1, note]); };
 let stopping = false;
+// A Grok Bot works on its own computer. It only waits here, so it never holds up a room or takes a place from anyone.
+export const isFar = (r) => r.crew ? crew.isBot(r.crew) : r.engine === 'grok' && !moonRun(r);
+const his = (r) => !!r.voice || (!!r.chain && !r.auto && !r.peek && !r.flowrun && !r.board && !r.shop);
 export function pump() {
   if (stopping) return;
-  const busy = all("SELECT id, room, engine, side FROM runs WHERE status='running'"), rooms = new Set(busy.map((b) => b.room)), cap = Number(process.env.MAX_PARALLEL || 3); let n = busy.length;
-  for (const r of all("SELECT * FROM runs WHERE status='queued' ORDER BY created, rowid")) { if (n >= cap) break; if (rooms.has(r.room)) { if (r.side === 'moon' && !r.board && !r.flowrun && !busy.some((b) => b.room === r.room && b.side === 'moon')) { busy.push(r); n++; start(r, true).catch((e) => { console.error('run failed', e); finish(r, { error: e.message }); }); } continue; } rooms.add(r.room); n++; start(r).catch((e) => { console.error('run failed', e); finish(r, { error: e.message }); }); }
+  const busy = all("SELECT * FROM runs WHERE status='running'"), cap = Number(process.env.MAX_PARALLEL || 3), near = (r) => !isFar(r) && !live.get(r.id)?.aside; let n = busy.filter((r) => !isFar(r)).length;
+  const go = (r, aside) => { busy.push(r); if (!isFar(r)) n++; start(r, aside).catch((e) => { console.error('run failed', e); finish(r, { error: e.message }); }); };
+  const line = all("SELECT * FROM runs WHERE status='queued' ORDER BY created, rowid").map((r, i) => ({ r, i, w: his(r) ? 0 : 1 })).sort((a, b) => a.w - b.w || a.i - b.i).map((x) => x.r), held = new Set(); // what he asked for himself goes first
+  for (const r of line) {
+    const mates = busy.filter((b) => b.room === r.room);
+    if (isFar(r)) { if (mates.some((b) => (isFar(b) && b.crew === r.crew) || (near(b) && r.chain && b.chain === r.chain)) || held.has(r.room + '|' + r.chain)) continue; go(r); continue; }
+    if (n >= cap + (r.voice ? 3 : his(r) ? 1 : 0)) { if (r.chain) held.add(r.room + '|' + r.chain); continue; }
+    if (!mates.some(near) && !(r.side === 'moon' && !r.board && !r.flowrun && mates.length)) { go(r); continue; }
+    if (!r.board && !r.flowrun && (r.side === 'moon' || (r.voice && !r.peek)) && !mates.some((b) => !near(b) && !isFar(b) && b.engine === r.engine && b.side === r.side)) { go(r, true); continue; } // answers beside the work, without touching the files
+    if (r.chain) held.add(r.room + '|' + r.chain);
+  }
 }
+// He does not want to wait: whoever he asked answers beside the work that is going on, reading but not changing files.
+export function answerNow(id) { const r = one("SELECT * FROM runs WHERE id=? AND status='queued'", String(id)); if (!r) return {}; if (isFar(r) || r.board || r.flowrun || r.shop) throw new Error('This one has to wait its turn.'); start(r, true).catch((e) => { console.error('run failed', e); finish(r, { error: e.message }); }); return {}; }
+// Two at work in one room: each keeps to the files it made itself.
+export const brought = (runId, p) => { const L = live.get(runId); if (L) (L.mine ||= new Set()).add(p); };
+const beside = (r) => all("SELECT id FROM runs WHERE room=? AND status='running' AND id<>? AND peek=0", r.room, r.id).map((x) => live.get(x.id)).filter((L) => L && !L.aside);
 // He spoke, so anyone who was only glancing at the last message stops.
 // On a call, whoever was still thinking about the last thing lets go of it. Anyone already busy with real work carries on.
 function yieldTo(roomId) { for (const r of all("SELECT * FROM runs WHERE room=? AND voice>0 AND peek=0 AND status IN ('queued','running')", roomId)) if (!live.get(r.id)?.steps?.length) stop(r.id); }
@@ -192,7 +211,7 @@ async function start(r, aside) {
   if (r.voice && !r.peek) await lines.wait(r.engine, r.room); else if (!r.peek) { lines.hang(r.room); if (!r.crew && !aside) await lines.wait(r.engine, r.room, 5000, true); }
   if (one('SELECT status FROM runs WHERE id=?', r.id)?.status !== 'queued') return;
   run("UPDATE runs SET status='running', started=?, tries=tries+1 WHERE id=?", Date.now(), r.id);
-  const t0 = Date.now(), cwd = ws.ensure(r.room), onLine = !!r.voice && !r.crew && !r.peek && !r.model && !(r.engine === 'grok' && !eng.status.grok.direct) && lines.ready(r.engine, r.room), chatLine = !onLine && !r.voice && !r.peek && !r.crew && !r.model && !r.pace && !aside && !r.shop && JSON.parse(r.files || '[]').length === 0 && !(r.engine === 'grok' && (!eng.status.grok.direct || !moonRun(r))) && lines.fits(r.engine, r.room, one('SELECT sid FROM sessions WHERE room=? AND engine=?', r.room, r.engine)?.sid || ''), token = onLine ? lines.token(r.engine, r.room) : chatLine ? lines.token(r.engine, r.room, true) : uid(24); live.set(r.id, { text: '', tool: '', stop: null, steps: [], aside }); tokens.set(token, { run: r.id, room: r.room, engine: r.engine, side: moonRun(r) ? 'moon' : '', crew: r.crew, depth: r.depth, review: !!r.review, peek: !!r.peek, board: r.board, step: r.step, voice: r.voice, shop: r.shop }); later.set(r.id, []);
+  const t0 = Date.now(), cwd = ws.ensure(r.room), onLine = !!r.voice && !r.crew && !r.peek && !r.model && !(r.engine === 'grok' && !eng.status.grok.direct) && lines.ready(r.engine, r.room), chatLine = !onLine && !r.voice && !r.peek && !r.crew && !r.model && !r.pace && !aside && !r.shop && JSON.parse(r.files || '[]').length === 0 && !(r.engine === 'grok' && (!eng.status.grok.direct || !moonRun(r))) && lines.fits(r.engine, r.room, one('SELECT sid FROM sessions WHERE room=? AND engine=?', r.room, r.engine)?.sid || ''), token = onLine ? lines.token(r.engine, r.room) : chatLine ? lines.token(r.engine, r.room, true) : uid(24); live.set(r.id, { text: '', tool: '', stop: null, steps: [], aside, far: isFar(r) }); if (!aside && !r.peek) for (const o of beside(r)) { o.over = true; live.get(r.id).over = true; } tokens.set(token, { run: r.id, room: r.room, engine: r.engine, side: moonRun(r) ? 'moon' : '', crew: r.crew, depth: r.depth, review: !!r.review, peek: !!r.peek, board: r.board, step: r.step, voice: r.voice, shop: r.shop }); later.set(r.id, []);
   emit('runs', running());
   // Open whatever is being talked about first, so nobody answers about a file they have not seen.
   let pics = []; if (!r.voice || JSON.parse(r.files || '[]').length) { const m = r.peek && row(one('SELECT * FROM messages WHERE id=?', r.re)), l = r.peek ? attached(m) : [...JSON.parse(r.files || '[]'), ...around(r.room, r.crew && crew.isBot(r.crew) || r.engine === 'grok' && !moonRun(r) ? 0 : one('SELECT seen FROM sessions WHERE room=? AND engine=?', r.room, r.crew ? 'crew:' + r.crew : r.engine)?.seen || 0)]; if (l.some(eyes.can)) { live.get(r.id).tool = 'Looking at the files'; emit('runs', running()); const s = await eyes.brief(r.room, l, { max: r.peek ? 3 : 4 }).catch(() => null); if (s) { r.sight = s.text; pics = s.pics.map((p) => path.join(cwd, p)); } live.get(r.id).tool = ''; } }
@@ -221,7 +240,8 @@ async function start(r, aside) {
   if (out.sid && !out.lost) run('INSERT INTO sessions(room,engine,sid,seen) VALUES(?,?,?,?) ON CONFLICT(room,engine) DO UPDATE SET sid=excluded.sid, seen=excluded.seen', r.room, desk, out.sid, out.error && !out.text ? ses?.seen || 0 : top);
   for (const f of eng.strays(r.engine, t0)) { try { const b = fs.readFileSync(f); if (!ws.list(r.room, 400).some((x) => x.size === b.length && x.ts >= t0 - 1000 && fs.readFileSync(ws.safe(r.room, x.path)).equals(b))) ws.put(r.room, ws.unique(r.room, path.join('art', path.basename(f))), b); } catch (e) { console.error('art', e.message); } }
   const after = await ws.snapshot(r.room, `${NAMES[r.engine]}: ${r.title}`), diff = await ws.changed(r.room, before, after);
-  finish(r, { ...out, opened: ctx?.opened }, { before, after, diff });
+  const L = live.get(r.id), own = !L?.over ? diff : diff.filter((d) => L.far ? L.mine?.has(d.path) : !L.others?.has(d.path)); if (L?.over || L?.mine) for (const o of beside(r)) { o.others ||= new Set(); for (const p of [...own.map((d) => d.path), ...(L.mine || [])]) o.others.add(p); }
+  finish(r, { ...out, opened: ctx?.opened }, { before: L?.over ? '' : before, after, diff: own });
 }
 const MEDIA = /\.(png|jpe?g|webp|gif|svg|mp4|webm|mov|mp3|wav|m4a|html?|pdf|md|markdown|txt|csv|tsv|zip|xlsx?|docx?|pptx?)$/i, KEEP = /\.(json|jsonl|js|mjs|cjs|jsx|ts|tsx|py|sh|css|scss|sql|yml|yaml|toml|xml|glsl|frag|vert|swift|kt|java|go|rs|rb|php|c|cpp|h|cs|lua|r|ics|woff2?|ttf|otf)$/i;
 function finish(r, out = {}, { before = '', after = '', diff = [] } = {}) {
@@ -352,7 +372,7 @@ export async function decide(id, ok) {
 }
 export async function undo(messageId) {
   const m = row(one('SELECT * FROM messages WHERE id=?', Number(messageId))); if (!m?.meta.undo) throw new Error('There is nothing to undo there.');
-  if (one("SELECT 1 AS x FROM runs WHERE room=? AND status='running'", m.room)) throw new Error('Wait for the current work to finish, or stop it first.');
+  if (all("SELECT * FROM runs WHERE room=? AND status='running'", m.room).some((x) => !isFar(x))) throw new Error('Wait for the current work to finish, or stop it first.');
   await ws.restore(m.room, m.meta.undo, `Undid ${NAMES[m.who]}`); edit(m.id, { ...m.meta, undo: '', undone: true }); say(m.room, 'o', `Rolled the files back to before ${NAMES[m.who]}'s change.`, { kind: 'note' }); log('you', m.room, `Undid ${NAMES[m.who]}'s change`);
 }
 

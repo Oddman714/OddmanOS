@@ -1,5 +1,34 @@
 [
  {
+  "v": "1.34.0",
+  "date": "2026-12-29",
+  "items": [
+   {
+    "title": "Your messages always get through",
+    "notes": [
+     "What you send shows up at once and is kept on your phone until it has arrived. If the signal drops, it sends by itself.",
+     "Send can no longer get stuck."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "No more waiting behind a busy bot",
+    "notes": [
+     "A Grok Bot working in a room no longer blocks everyone else in it, and what you ask goes before background jobs.",
+     "If Claude or ChatGPT is busy with the files, tap Answer now."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "The microphone wakes itself up",
+    "notes": [
+     "After a phone call or a locked screen it starts fresh instead of going silent."
+    ],
+    "by": "claude"
+   }
+  ]
+ },
+ {
   "v": "1.33.0",
   "date": "2026-12-29",
   "items": [

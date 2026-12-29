@@ -430,3 +430,7 @@ x-dg{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;will-ch
 .pcR svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.700;stroke-linecap:round;stroke-linejoin:round}
 .pcR li:not(:last-child):after{content:"";position:absolute;top:10px;left:calc(50% + 15px);right:calc(-50% + 15px);height:2px;border-radius:2px;background:var(--fill)}
 .pcR li.thru:after{background:#1fa463}
+
+.outN{margin:5px 8px 0;font-size:12.5px;color:var(--sub);text-align:right}.outN.bad{color:#c9462c}.dk .outN.bad{color:#ff9a80}.outN button{font-weight:600;color:var(--ink);padding:8px 0 8px 12px}.mine.out .me{opacity:.72}
+
+@media (max-width:359px){.bub.work.q .foot span:has(+button+button){display:none}}
