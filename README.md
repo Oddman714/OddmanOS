@@ -152,6 +152,16 @@ Room settings, **Open it in the Claude app** uses Claude's own Remote Control. T
 - **Weekly review** runs Sunday at 6 PM by default (change the day or turn it off under Weekly review). One AI reads what was undone, turned down, failed or asked for repeatedly, and suggests house rules and skills. Nothing changes until you tap Keep. Suggested rules that would reduce what you are asked or told are refused.
 - The review uses one normal message's worth of work from whichever plan is connected, Claude first.
 
+## Your iPhone, without an app of our own
+
+**Settings, Your iPhone** shows the widgets exactly as they will look and how to add them. It costs nothing: the free Scriptable app draws them, and one small script fetches `public/widget.js` from here and keeps it up to date.
+
+- **Widgets** (Home Screen and Lock Screen) show the bots, what each plan has left, your next post and what waits for you. Approve takes two taps, and only counts for the exact post that was drawn. If its words, picture or time change, that yes no longer fits.
+- **Siri, the Action button, Back Tap** ask through a four-step shortcut and speak the answer. The **share sheet** sends words, links, photos and files into the room you pick. **Calendar** can follow your planned posts.
+- All of that goes through one private link, `/w/…`. It can look, ask, send and approve posts. It cannot read rooms or files or change settings, and private rooms never show. Replace it on the same page. Questions stop at 150 a day.
+- **Face ID** is a passkey on top of the PIN. A new phone still needs the passcode, and so does any phone after five wrong PINs.
+- iPhones decide when widgets refresh, and a tap on one opens Safari, not the installed app. A real App Store style app would need Apple's paid membership.
+
 ## Keeping it smooth on iPhone
 
 - Windows and small characters move only by `transform` and `opacity`, with easings that never overshoot. Bounces are written as keyframes. Safari drops anything else to its slow path.

@@ -1,5 +1,38 @@
 [
  {
+  "v": "1.29.0",
+  "date": "2026-12-28",
+  "items": [
+   {
+    "title": "Oddman on your Home and Lock Screen",
+    "notes": [
+     "Live widgets with the bots, what each plan has left and your next post, through the free Scriptable app. Approve a post right there in two taps.",
+     "See them first under Your iPhone, in Add-ons or Settings."
+    ],
+    "by": "claude",
+    "crew": "look"
+   },
+   {
+    "title": "Siri, the Action button and the share sheet",
+    "notes": [
+     "Ask out loud and hear the answer, or send anything from any app into the room you pick.",
+     "Your planned posts can show up in the iPhone Calendar."
+    ],
+    "by": "chatgpt",
+    "crew": "links"
+   },
+   {
+    "title": "Face ID, tilt and taps you can feel",
+    "notes": [
+     "Face ID can open the door instead of the PIN. The icon counts what waits for your yes.",
+     "They lean with your phone, if you switch that on."
+    ],
+    "by": "grok",
+    "crew": "look"
+   }
+  ]
+ },
+ {
   "v": "1.28.0",
   "date": "2026-12-28",
   "items": [
