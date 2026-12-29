@@ -1,5 +1,46 @@
 [
  {
+  "v": "1.31.0",
+  "date": "2026-12-29",
+  "items": [
+   {
+    "title": "The bots can improve this app by themselves",
+    "notes": [
+     "Send them through the platform from Ideas, or just ask in any room. They pick, build, test and check each other.",
+     "Small things go live while you are away and can be taken back. Big ones wait for your yes.",
+     "Their to-do list shows what is being built, what is next and what needs you."
+    ],
+    "by": "claude",
+    "crew": "bones"
+   },
+   {
+    "title": "New dots, new colors",
+    "notes": [
+     "Rings, curtains, contours, a galaxy, warp and living cells join the waves, in eight color moods that melt into each other.",
+     "Mix creatures, motion and colors under Settings, Background."
+    ],
+    "by": "grok",
+    "crew": "look"
+   },
+   {
+    "title": "Choices you pull through",
+    "notes": [
+     "Everything that needs you sits in one stack of cards on the home page. The weekly review works the same way."
+    ],
+    "by": "chatgpt",
+    "crew": "look"
+   },
+   {
+    "title": "Face ID, cleaner",
+    "notes": [
+     "The ring turns into a soft diamond, finds you, and rolls into a green welcome. Four new entrances and many new idle moments, too."
+    ],
+    "by": "grok",
+    "crew": "look"
+   }
+  ]
+ },
+ {
   "v": "1.30.0",
   "date": "2026-12-29",
   "items": [

@@ -68,8 +68,10 @@ Looking things up happens straight away. Anything that sends, creates, changes o
 
 While you are away, four crews look after the platform itself: Bones (Claude) keeps it solid, Links (ChatGPT) joins things up, Speed (ChatGPT) makes it fly, Look (Grok) makes it beautiful. A shift goes like this: one crew looks around and posts ideas, the other bots vote, the best one is built in a private copy, every test is run, the copy is started once for real, and a different bot checks it. Then it waits for you under **Ideas**.
 
-- **Nothing goes live by itself.** "Put it live" tests once more, sends the update to your GitHub repo's main branch and lets Railway redeploy. "Go back" undoes it.
-- **What they cannot touch:** the lock, your approvals, GitHub access, device links, the Dockerfile, packages, and the Workshop's own limits. Those files are refused by the server, not by a promise.
+- **You choose the rope.** "Small ones go live": an update goes out by itself only when it is small, a second bot vouched for it, the tests pass twice, you are away and nothing is running, at most four times a day. If it does not start, it is taken back without you. "Always ask" keeps everything waiting. "Put it live" tests once more, sends it to your GitHub repo's main branch and lets Railway redeploy. "Go back" undoes it.
+- **What counts as serious is judged from the change itself,** never from what the builder says: core server files, anything about approvals, sign-ins, secrets or outside addresses, how data is stored, removed files, changed tests, or more than about 320 lines. Those always wait for you, and a bigger idea is put to you before anyone builds it.
+- **Let them improve OddmanOS** sends the crews round after round (two, four or six). In any room you can just ask for it. Their list shows what is on the bench, what is next, what needs you and what went live.
+- **What they cannot touch:** the lock, Face ID, your logins, mail, posts, the shared browser, backups, your approvals, GitHub access, device links, the Dockerfile, packages, and the Workshop's own limits. Those files are refused by the server, not by a promise.
 - **When:** twice a day by default, only when nobody has the app open, and only while your plans have room. Change or stop it at the bottom of Ideas.
 - **What they read:** which buttons get used, how smooth each screen runs, and errors, with anything that looks like a key or address removed. Never what you typed.
 - It finds its own repo from Railway. If it cannot, choose it on the Ideas screen.
