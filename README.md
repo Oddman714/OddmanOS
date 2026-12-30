@@ -189,3 +189,9 @@ Room settings, **Open it in the Claude app** uses Claude's own Remote Control. T
 **Quick updates** (`public/updates.js`): Today shows what needs him first, then running jobs, plans, rooms with something new since he last looked, news, the brief and the next flow. Each note is one entry in `todos()` with a slim line and a `more()` for when it opens. The open one grows out of its note on a spring and can be pulled down. The message bar's real height is in `--barh`, and Today and the chats keep clear of it.
 
 **Touch effects** (`touched` in `public/light.js`): nine answers to a finger on the empty background, drawn inside the background itself, up to four at once. Shuffle deals each one before any repeats. His choice is `U.touch`.
+
+**The short call** (`public/call.js`): a call started in a room keeps the room on screen. `Mini` draws the panel, `callIs()` in `public/app.js` gives both views the same reading of the call, and `Mini.grow` is the sheet that carries one into the other. Leaving the call page never hangs up; only End does.
+
+**Rooms** (`public/rooms.js`): one spring moves the whole row; the arcs behind it and the Hub's blades are drawn by `layer()` in `public/light.js` on a canvas of their own (`#light2`), which fades with CSS over the usual background.
+
+**Names**: `calledOn` in `server/brain.js` hears a name typed without the @, only when he is talking to that bot, not about it.

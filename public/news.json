@@ -1,5 +1,41 @@
 [
  {
+  "v": "1.37.0",
+  "date": "2026-12-29",
+  "items": [
+   {
+    "title": "Calls stay out of the way",
+    "notes": [
+     "A call in a room opens as a short panel, so the chat stays in view and live.",
+     "Tap it for the full call. The call goes on while you look around."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "A page for your rooms",
+    "notes": [
+     "Swipe through your rooms as cards, the last one you touched in front."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "Notes in color, with the time",
+    "notes": [
+     "Each note wears the color of its menu section and shows when it arrived."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "Bots answer to their names",
+    "notes": [
+     "Start with \"ChatGPT,\" or \"Claude and Grok,\" and it goes to them. No @ needed.",
+     "The Hub's background now melts in and out."
+    ],
+    "by": "claude"
+   }
+  ]
+ },
+ {
   "v": "1.36.0",
   "date": "2026-12-29",
   "items": [

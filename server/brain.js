@@ -95,6 +95,13 @@ export function pickAloud(text, roomId) {
   return up.find((e) => !said.includes(e)) || said[said.length - 1] || pick(text, roomId);
 }
 const MENTION = { grokbot: 'grok', sun: 'grok', moon: 'moon', claude: 'claude', chatgpt: 'chatgpt', gpt: 'chatgpt', chat: 'chatgpt', grok: 'grok' };
+// Names he types without the @: at the start ("ChatGPT, look at this", "Claude and Grok, thoughts?", "Everyone, ..."), at the very end after a comma, or in "ask ChatGPT to". Talking about one ("Claude said it was fine") calls nobody.
+const NAMED = '(?:claude|chat ?gpt|gpt|grok(?! ?bot))', HI = '^(?:(?:hey|hi|hello|ok|okay|yo|so|and|alright|thanks|thank you|please),? +)*', ASKS = '(?:can|could|would|will|please|you|your|what|whats|how|why|when|where|who|which|do|does|did|are|is it|should|make|write|check|look|give|tell|help|show|find|fix|build|draw|explain|try|take|go|come|read|run|send|start|stop|review|test|add|update|create|summarize|finish|continue|keep)';
+export function calledOn(text, startOnly = false) {
+  const t = String(text).trim(), all_ = new RegExp(`${HI}(?:everyone|everybody|all of you|you all|you guys|all three(?: of you)?|you three|team)\\b(?=\\s*[,:!?]|$|\\s+${ASKS}\\b)`, 'i'); if (all_.test(t)) return ['all'];
+  const a = t.match(new RegExp(`${HI}(@?${NAMED}(?:(?:\\s*,\\s*(?:and )?|\\s+(?:and|&)\\s+)${NAMED}){0,2})(?=\\s*[,:!?]|\\s*$|\\s+-|\\s+${ASKS}\\b)`, 'i')), b = a || startOnly ? a : t.match(new RegExp(`,\\s*(${NAMED})\\s*[?.!]*$`, 'i')) || t.match(new RegExp(`\\b(?:ask|let|have|get) (${NAMED})\\b`, 'i'));
+  return b ? [...new Set([...b[1].matchAll(new RegExp(NAMED, 'gi'))].map((x) => MENTION[x[0].toLowerCase().replace(' ', '')]))] : [];
+}
 // His phone may send the same message twice when the signal drops halfway. The second one finds the first.
 export const sentAs = (cid) => /^[\w-]{8,40}$/.test(cid || '') ? row(one("SELECT * FROM messages WHERE who='you' AND id>(SELECT coalesce(max(id),0)-3000 FROM messages) AND json_extract(meta,'$.cid')=?", cid)) : null;
 export function send(roomId, { cid = '', text = '', to = 'o', model = '', pace = '', files = [], voice = false, re = 0, lead = false } = {}) {
@@ -107,13 +114,14 @@ export function send(roomId, { cid = '', text = '', to = 'o', model = '', pace =
   const own = grokbot.on() && grokbot.name() ? grokbot.name().replace(/[^\p{L}\p{N} ]/gu, '.') : '', hey = '^(?:(?:hey|hi|ok|okay|yo),? +)?', spoken = !grokbot.on() || to !== 'o' || q ? '' : own && new RegExp(`${hey}@?${own}(?![\\p{L}\\p{N}])`, 'iu').test(text) ? 'grok' : new RegExp(`${hey}grok(?! ?bot)\\s*[,:!?]`, 'i').test(text) || /\b(?:ask|let|have|want|use|get) (?:grok(?! ?bot)|the moon)\b/i.test(text) ? 'moon' : '';
   const at = [...new Set([...text.matchAll(/(?:^|\s)@(claude|chatgpt|gpt|chat|grok ?bot|grok|sun|moon|all|everyone)\b/gi)].map((x) => x[1].toLowerCase().replace(' ', '')))];
   let who = at.some((x) => x === 'all' || x === 'everyone') ? ENGINES : at.map((x) => x === 'grok' && grokbot.on() ? 'moon' : MENTION[x]); if (own && new RegExp(`(?:^|\\s)@${own}(?![\\p{L}\\p{N}])`, 'iu').test(text) && !who.includes('grok')) who = [...who, 'grok'];
+  let first = false; if (to === 'o' && !at.length) { const n = calledOn(text, !!q || crew.named(text).length > 0); if (n.length && !(own && spoken === 'grok')) { who = n[0] === 'all' ? ENGINES : n.map((x) => x === 'grok' && grokbot.on() ? 'moon' : x); first = true; } }
   if (!who.length && spoken) who = [spoken]; const both = who.includes('moon') && who.includes('grok');
   // Someone from the crew, by @name, by name, picked in the bar, or by answering them. Start-of-message names still count while he is replying to someone else.
   crew.settle();
   const asked = [...new Set([...(crew.get(to) ? [to] : []), ...(q && to === 'o' && metaOf(q)?.as && crew.get(metaOf(q).as) ? [metaOf(q).as] : []), ...crew.named(text)])];
   const away = asked.filter((h) => !crew.here(h, roomId)), hands = asked.filter((h) => crew.here(h, roomId));
   for (const h of away) say(roomId, 'o', `You keep ${crew.nameOf(h)} in ${crew.place(h) || 'another room'}.`, { kind: 'note', meta: { let: h, for: m.id, name: crew.nameOf(h) } });
-  const sunNamed = !!(own && new RegExp(`(?:^|[^\\p{L}\\p{N}])@?${own}(?![\\p{L}\\p{N}])`, 'iu').test(text)), replyMate = !!(q && !metaOf(q)?.as && ENGINES.includes(q.who)), otherNamed = !!(at.length || spoken || sunNamed || replyMate || (to !== 'o' && to !== 'all' && !crew.get(to)));
+  const sunNamed = !!(own && new RegExp(`(?:^|[^\\p{L}\\p{N}])@?${own}(?![\\p{L}\\p{N}])`, 'iu').test(text)), replyMate = !!(q && !metaOf(q)?.as && ENGINES.includes(q.who)), otherNamed = !!(at.length || first || spoken || sunNamed || replyMate || (to !== 'o' && to !== 'all' && !crew.get(to)));
   if (hands.length && !otherNamed) who = [];
   else if (hands.length && !who.length) { if (spoken) who = [spoken]; else if (sunNamed) who = ['grok']; else if (replyMate) who = [q.who === 'grok' && !byBot(q) ? 'moon' : q.who]; else if (to !== 'o' && (ENGINES.includes(to) || to === 'moon' || to === 'all')) who = to === 'all' ? ENGINES : [to]; }
   for (const h of hands) queue(called_(roomId, h, m, { pace, voice }));

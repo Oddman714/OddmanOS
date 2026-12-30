@@ -518,3 +518,8 @@ test('nothing holds him up: a Grok Bot at work, a full house, or the same messag
   // the signal dropped and the phone sent it again
   const cid = 'abc123-0123456789', a = brain.send(quick, { cid, text: '@Pixel once' }), b = brain.send(quick, { cid, text: '@Pixel once' }); assert.equal(a.id, b.id); assert.equal(brain.messages(quick).filter((m) => m.text === '@Pixel once').length, 1); await until(() => !brain.running().length, 'idle again'); assert.equal(db.all("SELECT 1 FROM runs WHERE chain=?", a.id).length, 1); crew.leave(px.id); g.drop();
 });
+
+test('a name typed without the @ reaches that bot, and talking about one does not', async () => {
+  const { calledOn: c } = await import('../server/brain.js');
+  for (const [t, w] of [['ChatGPT, are you there', 'chatgpt'], ['hey chat gpt can you look', 'chatgpt'], ['Claude and Grok, thoughts?', 'claude,grok'], ['Everyone, what do you think?', 'all'], ['ask ChatGPT to check the words', 'chatgpt'], ['what do you think, Claude?', 'claude'], ['Claude said it was fine', ''], ['I like how GPT writes', ''], ['Grok Bot, go', ''], ['Look at this', ''], ['Claude, ask ChatGPT to check it', 'claude'], ['team colors look off', '']]) assert.equal(c(t).join(), w, t);
+});
