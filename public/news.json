@@ -1,5 +1,19 @@
 [
  {
+  "v": "1.37.4",
+  "date": "2026-12-30",
+  "items": [
+   {
+    "title": "The app keeps itself current",
+    "notes": [
+     "When a new version goes live, an app left open on your phone loads it by itself and keeps what you were typing.",
+     "The Send arrow catches your tap anywhere on the button."
+    ],
+    "by": "claude"
+   }
+  ]
+ },
+ {
   "v": "1.37.3",
   "date": "2026-12-30",
   "items": [
