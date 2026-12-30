@@ -1,5 +1,19 @@
 [
  {
+  "v": "1.37.2",
+  "date": "2026-12-29",
+  "items": [
+   {
+    "title": "Messages never wait on a check",
+    "notes": [
+     "Every message used to wait for a sign-in check of all three bots. If one hung, nothing got through. Now messages go straight in.",
+     "If something does hold a message back, the note under it says what."
+    ],
+    "by": "claude"
+   }
+  ]
+ },
+ {
   "v": "1.37.1",
   "date": "2026-12-29",
   "items": [

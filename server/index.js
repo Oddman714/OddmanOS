@@ -160,21 +160,21 @@ async function handle(req, res) {
   }
   let m;
   if ((m = /^\/mcp\/g\/([0-9a-f]{48})$/.exec(p)) && eq(m[1], secret('grokbot-link'))) return mcpHttp(req, res, { ext: true, engine: 'grok' });
-  if ((m = /^\/g\/([0-9a-f]{48})\/(setup|connect|reply|next|progress|file|tools|get|see|desk)(?:\/([\w]{3,40}))?$/.exec(p)) && (await ready, grokbot.at(m[1]))) return grokDesk(req, res, m[2], m[3] || '', u, grokbot.at(m[1]));
+  if ((m = /^\/g\/([0-9a-f]{48})\/(setup|connect|reply|next|progress|file|tools|get|see|desk)(?:\/([\w]{3,40}))?$/.exec(p)) && grokbot.at(m[1])) return grokDesk(req, res, m[2], m[3] || '', u, grokbot.at(m[1]));
   if ((m = /^\/mcp\/x\/([0-9a-f]{48})$/.exec(p)) && eq(m[1], secret('bridge'))) return mcpHttp(req, res, {});
   if ((m = /^\/in\/([0-9a-f]{48})$/.exec(p)) && req.method === 'POST' && eq(m[1], secret('bridge'))) {
-    const b = await arrived(req, u); await ready; const id = (b.room && one('SELECT id FROM rooms WHERE archived=0 AND (id=? OR lower(title)=lower(?))', String(b.room), String(b.room))?.id) || one("SELECT id FROM rooms WHERE title='Inbox' AND archived=0")?.id || brain.createRoom('Inbox');
+    const b = await arrived(req, u); const id = (b.room && one('SELECT id FROM rooms WHERE archived=0 AND (id=? OR lower(title)=lower(?))', String(b.room), String(b.room))?.id) || one("SELECT id FROM rooms WHERE title='Inbox' AND archived=0")?.id || brain.createRoom('Inbox');
     const files = b.files.map((f) => ws.put(id, ws.unique(id, 'uploads/' + f.name), f.data)); brain.send(id, { text: b.text, to: ['o', 'all', ...cfg.ENGINES].includes(b.to) ? b.to : 'o', files }); return json(res, { ok: true, room: id, say: `In ${one('SELECT title FROM rooms WHERE id=?', id).title}. They are on it.` });
   }
   // His iPhone: widgets, Siri, the share sheet and the Calendar app, each through the one private link.
   if ((m = /^\/w\/([0-9a-f]{48})\/(now|yes|ask|share|rooms|posts\.ics)$/.exec(p)) && eq(m[1], iphone.key())) {
-    await ready; const k = m[2], post = req.method === 'POST'; if (post !== ['yes', 'ask', 'share'].includes(k) && !(k === 'posts.ics' && req.method === 'HEAD')) throw new Bad('Not found', 404);
+    const k = m[2], post = req.method === 'POST'; if (post !== ['yes', 'ask', 'share'].includes(k) && !(k === 'posts.ics' && req.method === 'HEAD')) throw new Bad('Not found', 404);
     if (k === 'now') { iphone.seen('widget'); return json(res, iphone.now()); } if (k === 'rooms') return json(res, { rooms: iphone.rooms() });
     if (k === 'posts.ics') { const b = Buffer.from(iphone.calendar(origin(req))); res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Length': b.length, 'Cache-Control': 'no-cache', 'Content-Disposition': 'inline; filename="oddman-posts.ics"' }); return res.end(req.method === 'HEAD' ? undefined : b); }
     try { if (k === 'share') { const a = await arrived(req, u); return json(res, iphone.share(a)); } const b = await body(req); return json(res, k === 'yes' ? iphone.yes(b) : await iphone.ask(b)); } catch (e) { if (e instanceof Bad) throw e; return json(res, { error: e.message, say: e.message }, 400); }
   }
   if ((m = /^\/in\/f\/([\w-]{6,24})\/([0-9a-f]{48})$/.exec(p)) && req.method === 'POST' && eq(m[2], flows.key(m[1]))) {
-    const b = await arrived(req, u), f = one('SELECT room FROM flows WHERE id=?', m[1]); await ready; if (!f) throw new Bad('Not found', 404); const names = b.files.map((x) => ws.put(f.room, ws.unique(f.room, 'uploads/' + x.name), x.data));
+    const b = await arrived(req, u), f = one('SELECT room FROM flows WHERE id=?', m[1]); if (!f) throw new Bad('Not found', 404); const names = b.files.map((x) => ws.put(f.room, ws.unique(f.room, 'uploads/' + x.name), x.data));
     return json(res, { ok: true, ...flows.knock(m[1], [b.text, names.length ? `Files that came with it, in this folder: ${names.join(', ')}` : ''].filter(Boolean).join('\n\n')) });
   }
   if ((m = /^\/p\/(\w{12,40})\/(.*)$/.exec(p)) && ['GET', 'HEAD'].includes(req.method)) {
@@ -221,7 +221,7 @@ async function handle(req, res) {
     if (p === '/api/shot' && req.method === 'GET') { const f = work.shotFile(u.searchParams.get('id') || ''); if (!f || !fs.existsSync(f)) throw new Bad('Not found', 404); return sendFile(req, res, f, { 'Cache-Control': 'private, max-age=604800' }); }
     if (p === '/api/upload' && req.method === 'PUT') { const r = brain.room(u.searchParams.get('room')), f = await toDisk(req, 300e6); try { const n = path.basename((u.searchParams.get('name') || 'file').replace(/[\\/]/g, '_')).replace(/[^\p{L}\p{N}._ -]/gu, '_').replace(/^\.+/, '') || 'file', rel = ws.unique(r.id, 'uploads/' + n); ws.put(r.id, rel, fs.readFileSync(f)); eyes.ahead(r.id, rel); return json(res, { path: rel }); } finally { fs.rmSync(f, { force: true }); } }
     if (p === '/api/import' && req.method === 'PUT') { const f = await toDisk(req, 4e9); try { const r = await new Promise((ok, no) => { const w = new Worker(new URL('./import-worker.js', import.meta.url), { workerData: { file: f }, resourceLimits: { maxOldGenerationSizeMb: 3000 } }); w.once('message', (x) => x.error ? no(new Bad(x.error)) : ok(x.ok)); w.once('error', (e) => no(new Bad(/memory|heap/i.test(e.message) ? 'That export is too big for this server size. Give the Railway service more memory and try again.' : e.message))); w.once('exit', () => no(new Bad('The import stopped early.'))); }); log('you', '', `Brought in ${r.added} past chats`); emit('refresh', 'library'); return json(res, r); } finally { fs.rmSync(f, { force: true }); } }
-    const h = api[`${req.method} ${p.slice(4)}`]; if (!h) throw new Bad('Not found', 404); if (/^\/api\/(send|retry|resume|decide|pulse\/fix|check\/live|flows\/run|flows\/knock|shop\/start|skills\/run|review\/run|inapp|voice\/warm)/.test(p) && req.method === 'POST') await ready;
+    const h = api[`${req.method} ${p.slice(4)}`]; if (!h) throw new Bad('Not found', 404);
     return json(res, (await h(u.searchParams, req.method === 'GET' ? {} : await body(req), req)) ?? {});
   }
   if (!['GET', 'HEAD'].includes(req.method)) throw new Bad('Not found', 404);
@@ -230,15 +230,17 @@ async function handle(req, res) {
   const f = path.normalize(path.join(PUB, p === '/' ? 'index.html' : decodeURIComponent(p))); if (!f.startsWith(PUB + path.sep) || !fs.statSync(f, { throwIfNoEntry: false })?.isFile()) throw new Bad('Not found', 404);
   sendFile(req, res, f, { ...SEC, 'Cache-Control': /\.(woff2|png)$/.test(f) ? 'public, max-age=604800' : 'no-cache' });
 }
-let signedIn; const ready = new Promise((ok) => { signedIn = ok; }); // just after a restart, work waits for the sign-in check instead of bouncing
+// Nothing he sends ever waits for a sign-in check. We go by who was signed in last time, and the check corrects it in the background.
+const part = async (n, f) => { try { await f(); } catch (e) { console.error('start', n, e.message); } };
 const server = http.createServer((req, res) => { handle(req, res).catch((e) => { if (!(e instanceof Bad) && !(e instanceof URIError)) console.error(req.method, req.url.replace(/[0-9a-f]{48}/, '…'), e.message); if (res.headersSent) return res.destroy(); json(res, { error: e.code === 'ENOSPC' ? 'The server is out of storage.' : e.message || 'Something went wrong.' }, e.status || 400); }); });
 server.requestTimeout = 0; server.headersTimeout = 60000; server.keepAliveTimeout = 65000;
 
-conn.guard(); eng.configure();
+conn.guard(); eng.configure(); eng.recall();
 server.listen(cfg.PORT, async () => {
   console.log(`Oddman OS is up on ${cfg.PORT}. Data in ${cfg.DATA}.${OK_PASS ? '' : ' Set PASSCODE (8+ characters) to unlock it.'}`);
-  await eng.checkAll().catch((e) => console.error('Sign-in check:', e.message)); signedIn(); console.log(`Signed in: ${cfg.ENGINES.filter((e) => eng.status[e].on).join(', ') || 'nobody yet'}.`); emit('refresh', 'engines');
-  brain.recover(); { const d = one("SELECT id FROM rooms WHERE title='Your day' AND archived=0 AND private=0"); if (d) brain.setPrivate(d.id, true); } lead.recover(); shop.recover(); crew.settle(); brain.pump(); claudeapp.resume(); plans.readAll(); setInterval(() => { if (clients.size) plans.readAll(9 * 60e3); }, 10 * 60e3).unref(); const tick = () => { crew.sweep(); flows.tick(); growth.tick(); morning.tick(); shop.tick(); posts.tick(); }; setInterval(() => browse.check().catch((e) => console.error('browser check', e.message)), 60 * 60e3).unref(); tick(); setInterval(tick, 20000); const look = () => pulse.watch().catch((e) => console.error('pulse', e.message)); setTimeout(look, 15000); setInterval(look, 5 * 60e3);
+  eng.checkAll().then(() => { console.log(`Signed in: ${cfg.ENGINES.filter((e) => eng.status[e].on).join(', ') || 'nobody yet'}.`); emit('refresh', 'engines'); });
+  // One part that trips never keeps the others from starting.
+  await part('runs', () => brain.recover()); await part('rooms', () => { const d = one("SELECT id FROM rooms WHERE title='Your day' AND archived=0 AND private=0"); if (d) brain.setPrivate(d.id, true); }); await part('plans', () => lead.recover()); await part('workshop', () => shop.recover()); await part('crew', () => crew.settle()); await part('queue', () => brain.pump()); part('app rooms', () => claudeapp.resume()); part('usage', () => plans.readAll()); setInterval(() => { if (clients.size) plans.readAll(9 * 60e3); }, 10 * 60e3).unref(); const tick = () => { part('crew', () => crew.sweep()); part('flows', () => flows.tick()); part('growth', () => growth.tick()); part('morning', () => morning.tick()); part('workshop', () => shop.tick()); part('posts', () => posts.tick()); }; setInterval(() => browse.check().catch((e) => console.error('browser check', e.message)), 60 * 60e3).unref(); tick(); setInterval(tick, 20000); const look = () => pulse.watch().catch((e) => console.error('pulse', e.message)); setTimeout(look, 15000); setInterval(look, 5 * 60e3);
 });
 setInterval(() => eng.checkAll().catch(() => {}), 30 * 60e3);
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { brain.shutdown(); server.close(); for (const c of clients.values()) c.res.end(); setTimeout(() => process.exit(0), 2500); });

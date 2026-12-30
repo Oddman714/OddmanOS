@@ -530,3 +530,9 @@ test('a name typed without the @ reaches that bot, and talking about one does no
   const { calledOn: c } = await import('../server/brain.js');
   for (const [t, w] of [['ChatGPT, are you there', 'chatgpt'], ['hey chat gpt can you look', 'chatgpt'], ['Claude and Grok, thoughts?', 'claude,grok'], ['Everyone, what do you think?', 'all'], ['ask ChatGPT to check the words', 'chatgpt'], ['what do you think, Claude?', 'claude'], ['Claude said it was fine', ''], ['I like how GPT writes', ''], ['Grok Bot, go', ''], ['Look at this', ''], ['Claude, ask ChatGPT to check it', 'claude'], ['team colors look off', '']]) assert.equal(c(t).join(), w, t);
 });
+
+test('a sign-in check that never answers cannot hold anything up', async () => {
+  const eng = await import('../server/engines.js'), cfgBin = path.join(DIR, 'claude'), was = fs.existsSync(cfgBin) ? fs.readFileSync(cfgBin) : null;
+  fs.writeFileSync(cfgBin, '#!/bin/sh\nsetsid sleep 20 &\nexit 0\n', { mode: 0o755 }); const t = Date.now(), r = await eng.quick('claude', ['auth', 'status'], 5000); assert.ok(Date.now() - t < 4000, 'a helper left behind must not keep the check open'); assert.ok(r); if (was) fs.writeFileSync(cfgBin, was, { mode: 0o755 }); else fs.rmSync(cfgBin);
+  const src = fs.readFileSync(new URL('../server/index.js', import.meta.url), 'utf8'); assert.ok(!/await ready/.test(src), 'nothing he sends waits for the check');
+});

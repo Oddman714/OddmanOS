@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { read as readTool } from './tools.js';
-import { kv } from './db.js';
+import { kv, one } from './db.js';
 import { WHO } from './banter.js';
 import * as grokbot from './grokbot.js';
 import { dirs, ENGINES, UIDS, ROOM_GID, IS_ROOT, PORT, NAMES } from './config.js';
@@ -38,10 +38,12 @@ export function wrapped(id, args, { cwd, extra } = {}) {
 export const kill = (c) => { if (!c || c.exitCode !== null || c.signalCode) return; const go = (s) => { try { process.kill(-c.pid, s); } catch { try { c.kill(s); } catch { /* gone */ } } }; go('SIGTERM'); setTimeout(() => { if (c.exitCode === null && !c.signalCode) go('SIGKILL'); }, 12000).unref(); };
 export const quick = (id, args, ms = 45000) => new Promise((ok) => {
   let out = '', c; try { c = launch(id, args); } catch (e) { return ok({ code: -1, out: e.message }); }
-  const t = setTimeout(() => kill(c), ms); c.stdin.end();
+  // A tool that hangs, or leaves a helper holding the line, still gets an answer here: late, never none.
+  let over = false; const fin = (v) => { if (over) return; over = true; clearTimeout(t); clearTimeout(last); ok(v); }, late = () => fin({ code: null, late: true, out: strip(out) }), t = setTimeout(() => { kill(c); }, ms), last = setTimeout(late, ms + 1500); c.stdin.end();
   c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
-  c.on('error', (e) => { clearTimeout(t); ok({ code: -1, out: e.message }); });
-  c.on('close', (code) => { clearTimeout(t); ok({ code, out: strip(out) }); });
+  c.on('error', (e) => fin({ code: -1, out: e.message }));
+  c.on('exit', (code, sig) => setTimeout(() => fin({ code, late: !!sig, out: strip(out) }), 700));
+  c.on('close', (code, sig) => fin({ code, late: !!sig, out: strip(out) }));
 });
 
 export const RULES = (id) => `You are ${NAMES[id]}, one of three AI teammates (Claude, ChatGPT, Grok) working for ${NAMES.you} inside his personal Oddman OS.${id === 'grok' ? ` You are the quick side of Grok, the moon. When ${NAMES.you}'s own Grok Bot, the sun, is in the room, it takes the lead and you are its other half: quick looks, calls and side questions. You are one team with one goal, but you are not the same one, so speak for yourself and hand big jobs to it with pass_to grok.` : ''} You share one chat room and one working folder per project. ${WHO[id]}
@@ -84,19 +86,24 @@ export const rest = (id, until) => { status[id].rest = until; kv.set('rest', Obj
 for (const [e, t] of Object.entries(kv.get('rest', {}))) if (status[e] && t > Date.now()) status[e].rest = t;
 // "GPT-6.3-Astra" and "grok-4.6-fast" both read as a name and a number.
 export const neat = (s) => String(s).replace(/(\d(?:\.\d+)?)-(?=[a-z])/gi, '$1 ').replace(/([a-z])-(?=[a-z])/gi, '$1 ').replace(/\b([a-z])(?=[a-z]{2,})/g, (x) => x.toUpperCase()).trim();
-export async function check(id) {
-  const s = status[id], was = s.on;
-  if (id === 'claude') { const r = await quick(id, ['auth', 'status']); s.installed = r.code !== -1 && !/not found/.test(r.out); try { const j = JSON.parse(r.out.slice(r.out.indexOf('{'), r.out.lastIndexOf('}') + 1)); s.on = !!j.loggedIn; s.account = j.email || j.subscriptionType || ''; } catch { s.on = false; } s.models = ALIAS; }
+// Who was signed in the last time we looked, so a restart never has to wait to find out.
+const signFile = { claude: '.claude/.credentials.json', chatgpt: '.codex/auth.json', grok: '.grok/auth.json' };
+export function recall() { const k = kv.get('signed', {}); for (const e of ENGINES) { const s = status[e]; if (s.checked) continue; s.on = s.direct = k[e] ?? (fs.existsSync(path.join(dirs.home(e), signFile[e])) || !!EXTRA_ENV[e]?.FORCE_ON || !!one('SELECT 1 AS x FROM sessions WHERE engine=?', e)); if (e === 'claude') s.models = ALIAS; if (e === 'grok' && grokbot.on()) s.on = true; } }
+const asking = {};
+export const check = (id) => asking[id] ||= look(id).finally(() => { delete asking[id]; });
+async function look(id) {
+  const s = status[id], was = s.on, held = (r) => { if (!(r.late || r.code === null || r.code >= 128 || (r.code !== -1 && !r.out.trim()))) return false; /* only a clear answer may sign someone out */ console.error(`Sign-in check: ${id} did not answer in time, keeping what we knew.`); if (kv.get('signed', {})[id] === undefined && !s.on) { s.on = s.direct = true; events.emit('status', id); } s.checked = Date.now(); return true; }; // never seen and no answer: let him try, a real sign-out says so by itself
+  if (id === 'claude') { const r = await quick(id, ['auth', 'status'], 20000); if (held(r)) return s; s.installed = r.code !== -1 && !/not found/.test(r.out); try { const j = JSON.parse(r.out.slice(r.out.indexOf('{'), r.out.lastIndexOf('}') + 1)); s.on = !!j.loggedIn; s.account = j.email || j.subscriptionType || ''; } catch { s.on = false; } s.models = ALIAS; }
   if (id === 'chatgpt') {
-    const r = await quick(id, ['login', 'status']); s.installed = r.code !== -1 && !/not found/.test(r.out); s.on = r.code === 0 && /logged in/i.test(r.out) && !/not logged in/i.test(r.out); s.account = (r.out.match(/using (.+)/i) || [])[1]?.trim() || '';
+    const r = await quick(id, ['login', 'status'], 20000); if (held(r)) return s; s.installed = r.code !== -1 && !/not found/.test(r.out); s.on = r.code === 0 && /logged in/i.test(r.out) && !/not logged in/i.test(r.out); s.account = (r.out.match(/using (.+)/i) || [])[1]?.trim() || '';
     try { const j = JSON.parse(fs.readFileSync(path.join(dirs.home(id), '.codex', 'models_cache.json'), 'utf8')); s.models = (j.models || []).filter((m) => m.visibility === 'list').map((m) => ({ id: m.slug, label: neat(m.display_name || m.slug), about: String(m.description || '').replace(/\s+/g, ' ').replace(/\.$/, '').slice(0, 80), deep: (m.supported_reasoning_levels || []).some((x) => (x.effort || x) === 'xhigh') ? 'xhigh' : 'high' })).slice(0, 8); } catch { s.models = []; }
   }
-  if (id === 'grok') { const r = await quick(id, ['models']); s.installed = r.code !== -1 && !/not found/.test(r.out); s.on = r.code === 0 && !/not (authenticated|signed in|logged in)/i.test(r.out); s.models = [...r.out.matchAll(/^\s*[*-]\s+([\w.:-]+)/gm)].map((m) => ({ id: m[1], label: neat(m[1].replace(/^grok-/, 'Grok ')) })).slice(0, 6); }
+  if (id === 'grok') { const r = await quick(id, ['models'], 25000); if (held(r)) return s; s.installed = r.code !== -1 && !/not found/.test(r.out); s.on = r.code === 0 && !/not (authenticated|signed in|logged in)/i.test(r.out); s.models = [...r.out.matchAll(/^\s*[*-]\s+([\w.:-]+)/gm)].map((m) => ({ id: m[1], label: neat(m[1].replace(/^grok-/, 'Grok ')) })).slice(0, 6); }
   if (EXTRA_ENV[id]?.FORCE_ON) s.on = true;
   s.direct = s.on; if (id === 'grok' && grokbot.on()) s.on = true; // signed in through his own Grok Bot, even without the quick sign-in
-  s.checked = Date.now(); if (s.on !== was) events.emit('status', id); return s;
+  s.checked = Date.now(); { const k = kv.get('signed', {}); if (k[id] !== s.direct) kv.set('signed', { ...k, [id]: s.direct }); } if (s.on !== was) events.emit('status', id); return s;
 }
-export const checkAll = () => Promise.all(ENGINES.map(check));
+export const checkAll = () => Promise.allSettled(ENGINES.map(check));
 
 const LOGIN = { claude: ['auth', 'login', '--claudeai'], chatgpt: ['login', '--device-auth'], grok: ['login', '--device-auth'] };
 const HOST = { claude: /^https:\/\/([\w-]+\.)*(claude\.ai|claude\.com|anthropic\.com)\//, chatgpt: /^https:\/\/([\w-]+\.)*(openai\.com|chatgpt\.com)\//, grok: /^https:\/\/([\w-]+\.)*(x\.ai|grok\.com|x\.com|cursor\.com)\// };
