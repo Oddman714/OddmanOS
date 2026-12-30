@@ -1,5 +1,26 @@
 [
  {
+  "v": "1.35.0",
+  "date": "2026-12-29",
+  "items": [
+   {
+    "title": "Quick updates on Today",
+    "notes": [
+     "What needs you, what is running and what just finished, in slim notes you can scroll.",
+     "Tap one and it opens right there with the full story and the buttons. Pull it down to put it back."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "Nothing hides behind the message bar",
+    "notes": [
+     "Cards and chats now make room for it, however much you type."
+    ],
+    "by": "claude"
+   }
+  ]
+ },
+ {
   "v": "1.34.0",
   "date": "2026-12-29",
   "items": [

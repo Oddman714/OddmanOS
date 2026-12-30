@@ -60,8 +60,8 @@ label{position:relative}
 :is(#room,#flows,#library,#engines,#apps,#settings)::before{content:"";position:absolute;z-index:1;left:0;right:0;top:0;height:calc(var(--st) + 60px);background:linear-gradient(var(--bg) 50%,transparent);opacity:.94;pointer-events:none}
 .card{border-radius:22px;padding:16px}.gap{display:flex;flex-direction:column;gap:12px}
 /* now */
-#now .stage{display:grid;justify-items:center;padding-top:calc(var(--st) + 56px)}#now{overflow-y:auto;scrollbar-width:none;padding-bottom:calc(var(--sb) + 76px)}#now::-webkit-scrollbar{display:none}
-.heroBox{width:clamp(78px,min(68vw,calc(var(--h,100dvh) - var(--sb) - 494px)),320px);aspect-ratio:1;position:relative;--s:100%}
+#now .stage{display:grid;justify-items:center;padding-top:calc(var(--st) + 56px)}#now{display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;padding-bottom:calc(var(--sb) + var(--barh,60px) + 10px)}#now>.stage,#now>#line{flex:none}#now::-webkit-scrollbar{display:none}
+.heroBox{width:clamp(78px,min(68vw,calc(var(--h,100dvh) - var(--sb) - 564px)),320px);aspect-ratio:1;position:relative;--s:100%}
 .heroBox canvas{width:100%;height:100%}.pull{position:absolute;inset:0}.fall{position:absolute;inset:0;pointer-events:none}.fall>*{position:absolute;inset:0;will-change:transform}.fall i{inset:auto;border-radius:50%;background:radial-gradient(circle at 36% 26%,#fff 4%,#d3d6ea 26%,#7f86a8 62%,#3b3f5a 92%)}
 .team{display:flex;justify-content:center;gap:clamp(4px,4vw,22px);margin-top:-4px;--s:84px}.team button{width:92px;text-align:center}
 .boot .late{opacity:0;transform:translateY(30px)}.late{transition:opacity .5s,transform .8s var(--soft)}.boot .team.late{transform:none}.team.late{transition:opacity .2s}#isle,#grid{transition:transform .6s var(--soft),opacity .4s}.opening :is(#isle,#grid){transform:translateY(-70px);opacity:0}.opening #bar{transform:translateY(170px)}.late:nth-child(2){transition-delay:.12s}.late:nth-child(3){transition-delay:.22s}
@@ -69,7 +69,7 @@ label{position:relative}
 #line span{display:inline-block;animation:word .5s linear backwards}
 .decs{position:relative;margin:12px auto 0;width:calc(100% - 32px)!important}.decs .under{position:absolute;left:16px;right:16px;bottom:-9px;height:60px;border-radius:22px;opacity:.7}
 /* room */
-.feed{position:absolute;inset:0;padding:calc(var(--st) + 68px) 14px calc(var(--sb) + 82px)}.typing .feed{padding-bottom:calc(var(--sb) + 126px)}
+.feed{position:absolute;inset:0;padding:calc(var(--st) + 68px) 14px calc(var(--sb) + var(--barh,60px) + 22px)}
 .msgs{display:flex;flex-direction:column;gap:10px;min-height:100%;justify-content:flex-end}
 .me{align-self:flex-end;max-width:80%;background:var(--me);border-radius:20px;padding:10px 16px;overflow-wrap:anywhere;white-space:pre-wrap}
 .it{display:flex;gap:4px;align-items:flex-end;max-width:94%;--s:46px}.it>button{margin:0 0 -5px -8px;flex:none}
@@ -183,7 +183,7 @@ hr{border:0;height:1px;background:var(--fill);margin:14px 0}
 #rail{display:none}
 @media(min-width:900px){#fold{display:none!important}#os #isle{left:76px}#rail{position:absolute;z-index:8;left:0;top:0;bottom:0;width:68px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 0}#rail button{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;color:var(--sub)}#rail button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px var(--sh)}#rail .end{margin-top:auto}
  .v{left:68px}#isle{left:76px;right:70px}#isleP{left:76px}#bar,.tray{left:80px}#deck{left:82px}}
-@media(max-height:640px){.team{--s:64px}#line{min-height:34px;font-size:21px;margin-top:8px}.heroBox{width:clamp(104px,min(50vw,calc(var(--h,100dvh) - var(--sb) - 410px)),240px)}}
+@media(max-height:640px){.team{--s:64px}#line{min-height:34px;font-size:21px;margin-top:8px}.heroBox{width:clamp(104px,min(50vw,calc(var(--h,100dvh) - var(--sb) - 462px)),240px)}}
 .calm *,.calm *::before,.calm *::after{animation:none!important;transition:none!important}
 /* ---------- liquid glass ----------
    Only the few still surfaces that things scroll beneath get a true blur. Bubbles and cards sit on smooth color, where a sheer fill looks identical and costs nothing. */
@@ -434,3 +434,23 @@ x-dg{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;will-ch
 .outN{margin:5px 8px 0;font-size:12.5px;color:var(--sub);text-align:right}.outN.bad{color:#c9462c}.dk .outN.bad{color:#ff9a80}.outN button{font-weight:600;color:var(--ink);padding:8px 0 8px 12px}.mine.out .me{opacity:.72}
 
 @media (max-width:359px){.bub.work.q .foot span:has(+button+button){display:none}}
+
+/* quick updates */
+#now>.decs{flex:1 1 0;min-height:138px;display:flex;flex-direction:column;width:calc(100% - 24px)!important}
+.ups{flex:none;box-sizing:border-box;overflow-anchor:none;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin:0 -12px;padding:0 12px}.ups::-webkit-scrollbar{display:none}
+.upsIn{position:relative;display:grid;gap:8px;padding:4px 0}
+#now>.decs:has(.ups)::after{content:"";flex:none;height:9px;margin:-3px 16px 0;border-radius:0 0 16px 16px;background:linear-gradient(rgba(128,128,170,.05),rgba(128,128,170,.22));border:1px solid rgba(140,140,190,.24);border-top:0;opacity:var(--more,0)}
+x-up{display:flex;align-items:center;gap:11px;height:62px;padding:0 16px 0 9px;border-radius:21px;cursor:pointer;transform-origin:50% 50%;will-change:transform,opacity;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+#os x-up.glass{--veil:rgba(255,255,255,.62);background:var(--shine),linear-gradient(var(--veil),var(--veil)),var(--g,var(--card))}#os.night x-up.glass{--veil:rgba(12,12,20,.66)}
+.upI{flex:none;width:42px;height:42px;display:grid;place-items:center}.upI .bot{margin:-4px}.upT{flex:1;min-width:0;display:grid;gap:1px}.upT .b{font-size:15.5px;letter-spacing:-.015em}.upT .sub{font-size:13.5px}.upM{flex:none;max-width:38%;font-size:12.5px;color:var(--sub);white-space:nowrap}
+.upOn{display:block;width:8px;height:8px;border-radius:50%;background:#1fa463;animation:upOn 1.8s ease-in-out infinite}@keyframes upOn{50%{opacity:.35;transform:scale(.7)}}
+#upx{position:absolute!important;left:0;top:0;z-index:7;border-radius:26px;overflow:hidden;visibility:hidden;will-change:transform,width,height;transform-origin:50% 0}#upx:has(.upH){visibility:visible}
+#os #upx.glass{--veil:rgba(255,255,255,.80);background:var(--shine),linear-gradient(var(--veil),var(--veil)),var(--g,var(--card));-webkit-backdrop-filter:blur(26px) saturate(1.5);backdrop-filter:blur(26px) saturate(1.5)}#os.night #upx.glass{--veil:rgba(13,13,21,.80)}
+.upH{display:flex;align-items:center;gap:11px;height:70px;padding:0 10px 0 calc(9px + var(--k,0)*5px);touch-action:none;cursor:grab}.upH .upT .b{font-size:calc(15.5px + var(--k,0)*2.5px);line-height:1.22;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.upH .ic{opacity:var(--k,0)}
+.upB{display:grid;gap:12px;padding:2px 16px 16px;opacity:clamp(0,calc(var(--k,0)*1.8 - .7),1);transform:translateY(calc((1 - var(--k,0))*18px));max-height:var(--max,70vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;box-sizing:border-box}.upB::-webkit-scrollbar{display:none}.upB>.btn{width:100%}
+.upP{font-size:16.5px;line-height:1.42;white-space:pre-line}.upA{gap:8px}.upPic{display:block;width:100%;max-height:34vh;object-fit:cover;border-radius:18px;background:var(--fill)}
+.upL,.upS{margin:0;padding:0;list-style:none;display:grid;border-radius:16px;background:var(--fill)}.upL li,.upS li{display:flex;gap:10px;align-items:baseline;padding:10px 14px;font-size:15px;min-width:0;overflow-wrap:anywhere}.upL li+li,.upS li+li{border-top:1px solid var(--line)}.upL li b{font-weight:620}
+.upS i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--sub);opacity:.4}.upS .done i{background:#1fa463;opacity:1}.upS .doing i{background:#f0a030;opacity:1}
+.upQ{display:grid;gap:2px;text-align:left;padding:11px 14px;border-radius:16px;background:var(--fill);font-size:15px;line-height:1.35}.upK{margin-bottom:-6px}.upN{display:grid;gap:3px}.upN+.upN{padding-top:11px;border-top:1px solid var(--line)}
+#scrim.soft.on{z-index:6!important}
+@media(max-height:700px){x-up{height:56px}#now>.decs{min-height:124px;margin-top:8px}}
