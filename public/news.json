@@ -1,5 +1,27 @@
 [
  {
+  "v": "1.37.1",
+  "date": "2026-12-29",
+  "items": [
+   {
+    "title": "Face ID lets you in again",
+    "notes": [
+     "The welcome no longer gets stuck after your face is recognized."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "Every chat sends",
+    "notes": [
+     "A stuck message in one chat never holds up another.",
+     "Older chats that lost their place start fresh from what was said there.",
+     "New chats open at once, even with no signal."
+    ],
+    "by": "claude"
+   }
+  ]
+ },
+ {
   "v": "1.37.0",
   "date": "2026-12-29",
   "items": [

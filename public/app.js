@@ -410,8 +410,8 @@ setInterval(() => { if (document.hidden || !D.ready) return; let n = 0, t0 = 0; 
 let tapAt = null; const from = () => { if (tapAt && U.view === 'now' || U.deck) { os.style.setProperty('--ox', (tapAt?.[0] ?? innerWidth / 2) + 'px'); os.style.setProperty('--oy', (tapAt?.[1] ?? innerHeight * .8) + 'px'); } };
 const go = (v) => { holdClose(); if (v !== 'now') from(); Object.assign(U, { view: v, deck: false, isle: false, tray: '', sheet: null }); if (v === 'library') { loadLib(); loadMem(); } if (v === 'apps') loadApps(); if (v === 'hub') loadHub(); if (v === 'ideas') loadIdeas(true); setTuck(U.tuckT, false); if (v !== 'room') U.room = ''; if (location.hash !== '#' + v && v !== 'room' && v !== 'call') history.replaceState(null, '', '#' + v); draw(); };
 const past = new Map(); // the last few rooms open at once, then catch up
-async function loadRoom(id, quiet) { const r = await attempt(() => get(`/messages?room=${encodeURIComponent(id)}`)); if (!r || U.room !== id) return; U.info = r.room; U.msgs = r.messages; past.delete(id); past.set(id, r.messages); if (past.size > 8) past.delete(past.keys().next().value); U.more = r.messages.length >= 60; if (!quiet) U.stick = true; draw(); }
-const openRoom = (id) => { holdClose(); U.re = null; from(); setTuck(U.tuckT, false); U.fresh = false; const known = D.rooms.find((r) => r.id === id); Object.assign(U, { room: id, info: known ? { ...known } : { id, title: 'Room', preview: '' }, msgs: U.room === id && U.msgs.length ? U.msgs : [...past.get(id) || []], view: 'room', deck: false, isle: false, tray: '', sheet: null, stick: true }); history.replaceState(null, '', '#room-' + id); draw(); if (known?.repo || known?.site) loadPulse(id); warm_(); return loadRoom(id); };
+async function loadRoom(id, quiet) { if (U.out.some((x) => x.room === id && x.fresh)) return; const r = await attempt(() => get(`/messages?room=${encodeURIComponent(id)}`)); if (!r || U.room !== id) return; U.info = r.room; U.msgs = r.messages; past.delete(id); past.set(id, r.messages); if (past.size > 8) past.delete(past.keys().next().value); U.more = r.messages.length >= 60; if (!quiet) U.stick = true; draw(); }
+const openRoom = (id) => { holdClose(); U.re = null; from(); setTuck(U.tuckT, false); U.fresh = false; const known = D.rooms.find((r) => r.id === id); Object.assign(U, { room: id, info: known ? { ...known } : { id, title: U.out.some((x) => x.room === id && x.fresh) ? 'New room' : 'Room', preview: '' }, msgs: U.room === id && U.msgs.length ? U.msgs : [...past.get(id) || []], view: 'room', deck: false, isle: false, tray: '', sheet: null, stick: true }); history.replaceState(null, '', '#room-' + id); draw(); if (known?.repo || known?.site) loadPulse(id); warm_(); return loadRoom(id); };
 // Whoever is likely to answer gets ready while he is still reading or typing. Opening a line costs nothing; only typing wakes a Grok Bot.
 let warmT = 0; const warmed = {}; const warm_ = (typing) => { if (window.DEMO || U.view !== 'room') return; clearTimeout(warmT); warmT = setTimeout(() => { if (U.view !== 'room' || document.hidden) return; const to = target(), k = `${U.room}|${to}|${+!!typing}`, r = D.rooms.find((x) => x.id === U.room), last = r?.bots?.at(-1), who = to === 'o' && !typing ? (last && last !== 'grok' ? last : 'o') : to; if (!typing && (who === 'grok' || isCrew(who))) return; if (Date.now() - (warmed[k] || 0) < 240e3) return; warmed[k] = Date.now(); post('/warm', { room: U.room, to: who }).catch(() => {}); }, typing ? 260 : 700); };
 let libT; const loadLib = () => { clearTimeout(libT); libT = setTimeout(async () => { const q = U.q, s = U.src, r = await attempt(() => get(`/search?q=${encodeURIComponent(q)}&source=${s}`)); if (r && q === U.q && s === U.src) { U.items = r.items; draw(); } }, 180); };
@@ -433,20 +433,24 @@ os.addEventListener('input', (x) => { const t = x.target; if (!t.dataset?.slide)
 os.addEventListener('change', async (x) => { const t = x.target; if (t.dataset?.slide) { await devDo(t.dataset.slide, t.value); hubHeld = false; } });
 // What he sends shows up at once and is kept on the phone until the server has it. If the signal drops it goes by itself later, once, and he can keep writing.
 const newCid = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12).padEnd(10, '0'), outSave = () => store.set('out', U.out.filter((x) => !x.files.length).map((x) => ({ ...x, files: [] }))), outDone = (cid) => { const n = U.out.length; U.out = U.out.filter((x) => x.cid !== cid); if (U.out.length !== n) outSave(); };
-let flushing = false, flushT = 0; async function sendOut() {
-  if (flushing || !U.out.length || (!window.DEMO && !D.ready)) return; flushing = true; clearTimeout(flushT); let again = 0;
-  try { for (let x; !again && (x = U.out.find((y) => y.state !== 'bad'));) { // in the order he wrote them
+// Every chat has a line of its own. In one chat things go in the order he wrote them; a chat that is stuck never holds up another.
+const lanes = new Map(); function sendOut() { if (!U.out.length || (!window.DEMO && !D.ready)) return; for (const id of new Set(U.out.map((x) => x.room))) lane(id); }
+async function lane(room) {
+  const l = lanes.get(room) || { on: false, t: 0 }; lanes.set(room, l); if (l.on) return; l.on = true; clearTimeout(l.t); let again = 0;
+  try { for (let x; !again && (x = U.out.find((y) => y.room === room && y.state !== 'bad'));) {
     x.state = 'go'; try {
+      if (x.fresh) { await post('/rooms', { title: 'New room', id: room }); x.fresh = false; for (const y of U.out) if (y.room === room) y.fresh = false; outSave(); refresh(); }
       while (x.files.length) { const f = x.files[0], r = await api('PUT', `/upload?room=${x.room}&name=${encodeURIComponent(f.name)}`, null, f); x.paths.push(r.path); x.files.shift(); outSave(); }
       const m = await post('/send', { cid: x.cid, room: x.room, text: x.text, to: x.to, model: x.model, pace: x.pace, files: x.paths, re: x.re, lead: x.lead }); if (m?.id && x.room === U.room && !U.msgs.some((y) => y.id === m.id)) U.msgs.push(m); outDone(x.cid);
     } catch (err) { if (err.locked || err.net || err.status >= 500 || err.status === 429) { x.state = 'wait'; x.n = (x.n || 0) + 1; again = Math.min(20e3, 1500 * 2 ** Math.min(4, x.n)); } else { x.state = 'bad'; x.why = err.message; } outSave(); }
     draw();
-  } } finally { flushing = false; if (again) flushT = setTimeout(sendOut, again); }
+  } } finally { l.on = false; if (again) l.t = setTimeout(() => lane(room), again); else lanes.delete(room); }
 }
+const newId = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'; return [...crypto.getRandomValues(new Uint8Array(12))].map((b) => a[b % a.length]).join(''); };
 async function submit() {
   const box = $('#ask'), text = box.value.trim(); if (!text && !U.files.length) return; stopDict(); let room = U.view === 'room' ? U.room : '';
   const x = { cid: newCid(), room, text, to: U.who, model: known(U.who), pace: U.pace[U.who] || '', files: [...U.files], names: U.files.map((f) => f.name), paths: [], re: U.re?.id || 0, lead: !!U.goal, ts: Date.now(), state: 'go' };
-  if (!room) { if (U.making) return; U.making = true; const r = await attempt(() => post('/rooms', { title: 'New room' })); U.making = false; if (!r) return; x.room = room = r.id; }
+  if (!room) { x.room = room = newId(); x.fresh = true; } // a new chat opens at once, and the server hears about it on the same line as the message
   box.value = ''; size(); Object.assign(U, { files: [], re: null, tray: '', goal: false }); U.out.push(x); outSave(); if (U.view !== 'room') openRoom(room); U.stick = true; draw(); setTimeout(draw, 1600); sendOut();
 }
 let plansT = 0; const A = {
@@ -678,22 +682,27 @@ async function newPin(alt) {
     try { await post('/pin', { pin: a.value }); } catch (x) { if (x.locked) throw x; await Portal.bad(x.message); continue; } return true;
   }
 }
+const within = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, ms))]); // an animation may be late, but never keeps him out
 // Whoever is at the door: a new device brings the passcode, a known one the PIN. Resolves once they may come in.
 async function letIn(need, info = {}) {
   while (need) {
-    if (need === 'pin') { const F = !info.cancel && Phone.face.can() && !!(info.face ?? D.lock?.face), asked = Portal.ask({ kind: 'pin', face: F, title: info.cancel ? 'Enter your current PIN' : `${hour()}, ${info.owner || nameIs()}`, alt: info.cancel ? 'Cancel' : 'Use passcode' }); if (F && !info.tried && !document.hidden) { info.tried = true; const L = Portal.look('Looking for you', Phone.face.stop); Phone.face.open().then(async () => { info.faced = true; await L.ok(`Welcome, ${info.owner || nameIs()}`); Portal.give({ open: true }); }, () => L.off()); } const v = await asked; if (v.open) { need = ''; continue; } if (v.face) { const L = Portal.look('Looking for you', Phone.face.stop); try { await Phone.face.open(); info.faced = true; await L.ok(`Welcome, ${info.owner || nameIs()}`); need = ''; } catch (x) { if (x.need === 'login') { await L.off(); need = 'login'; } else if (x.name === 'AbortError' || x.message === 'later') await L.off(); else { await L.miss(x.name === 'NotAllowedError' ? 'I did not see you' : 'Use your PIN this time'); } } continue; } Phone.face.stop(); if (v.alt) { if (info.cancel) return null; need = 'login'; info.back = true; continue; } try { await post('/pin/open', { pin: v.value }); need = ''; } catch (x) { await Portal.bad(x.message); if (x.need === 'login') { need = 'login'; info.back = false; } } }
+    if (need === 'pin') { const F = !info.cancel && Phone.face.can() && !!(info.face ?? D.lock?.face), asked = Portal.ask({ kind: 'pin', face: F, title: info.cancel ? 'Enter your current PIN' : `${hour()}, ${info.owner || nameIs()}`, alt: info.cancel ? 'Cancel' : 'Use passcode' }); let seen = null; if (F && !info.tried && !document.hidden) { info.tried = true; const L = Portal.look('Looking for you', Phone.face.stop); seen = new Promise((yes) => { Phone.face.open().then(async () => { info.faced = true; await within(L.ok(`Welcome, ${info.owner || nameIs()}`), 2600); yes({ open: true }); }, () => L.off()); }); } const v = await (seen ? Promise.race([asked, seen]) : asked); // the welcome takes the PIN's place on screen, so his face answers for itself instead of through it
+      if (v.open) { need = ''; continue; } if (v.face) { const L = Portal.look('Looking for you', Phone.face.stop); try { await Phone.face.open(); info.faced = true; await within(L.ok(`Welcome, ${info.owner || nameIs()}`), 2600); need = ''; } catch (x) { if (x.need === 'login') { await L.off(); need = 'login'; } else if (x.name === 'AbortError' || x.message === 'later') await L.off(); else { await L.miss(x.name === 'NotAllowedError' ? 'I did not see you' : 'Use your PIN this time'); } } continue; } Phone.face.stop(); if (v.alt) { if (info.cancel) return null; need = 'login'; info.back = true; continue; } try { await post('/pin/open', { pin: v.value }); need = ''; } catch (x) { await Portal.bad(x.message); if (x.need === 'login') { need = 'login'; info.back = false; } } }
     else { const v = await Portal.ask({ kind: 'pass', title: 'Enter your passcode', alt: info.back ? 'Use PIN' : '' }); if (v.alt) { need = 'pin'; continue; } try { Object.assign(info, await post('/login', { passcode: v.value })); need = ''; } catch (x) { await Portal.bad(x.message); } }
   }
   return info;
 }
 let atDoor = null;
+// The way in, with a limit: whatever happens to the flight, the app is there a few seconds later.
+const out_ = async (hero) => { await within(Portal.leave(hero ? $('#hero') : null, hero ? land : null), 6500); if (Portal.on) { Portal.drop(); land(); draw(); } };
+const hello_ = async () => { let h; try { h = await get('/hello'); } catch { return void setTimeout(hello_, 3000); } if (h.need && h.need !== 'setup') door(h.need, h); else if (Portal.on) door('', h); };
 function door(need, info) {
-  return atDoor ||= (async () => {
+  let again = false; return atDoor ||= (async () => {
     const known = D.ready; if (known) { U.tray = ''; if (U.call) endCall(); document.activeElement?.blur?.(); } Portal.open(); info = await letIn(need, { owner: D.owner, ...info }); let made = false;
     if (info.offer) { made = await newPin('Not now'); if (!made) await post('/pin/skip').catch(() => {}); }
     if (made) { await Portal.ask({ title: 'Successful', tone: 'ok', keep: true }); await Portal.ask({ title: `Come on in, ${info.owner || nameIs()}`, tone: 'ok' }); } else if (need) { if (!info.faced) Portal.ask({ kind: 'none', title: `Welcome, ${info.owner || nameIs()}`, tone: 'ok' }); await new Promise((r) => setTimeout(r, info.faced ? 520 : 760)); }
-    if (known) { listen(); refresh(); if (U.room) loadRoom(U.room, true); const home = U.view === 'now' && !U.sheet && !U.deck; if (home) clearStage(); await Portal.leave(home ? $('#hero') : null, home ? land : null); } else await open_(true);
-  })().finally(() => { atDoor = null; });
+    if (known) { listen(); refresh(); if (U.room) loadRoom(U.room, true); const home = U.view === 'now' && !U.sheet && !U.deck; if (home) clearStage(); await out_(home); } else if (await open_(true) === 'locked') again = true;
+  })().catch((x) => { if (!x?.locked) toast(x?.message || 'That did not work.'); again = true; }).finally(() => { atDoor = null; if (again) hello_(); });
 }
 // From Settings: a new PIN, no PIN, or just another look at the opening. The first two ask for the current PIN.
 function pinWork(what) {
@@ -706,10 +715,10 @@ function pinWork(what) {
 function clearStage() { U.boot = true; Light.bloom(); paint(); }
 let bootT = 0; const land = () => { if (!U.boot) return; clearTimeout(bootT); U.boot = false; $('#ask').classList.add('wipe'); const h = $('#hero'), b = h.getBoundingClientRect(); Light.ripple(b.x + b.width / 2, b.y + b.height / 2); say(`${hour()}, ${D.owner || 'Ryan'}.`, 1900); paint(); Cast.burst(h); };
 async function open_(ring) {
-  let s; try { s = await get('/state'); } catch (x) { if (x.locked) return; toast(x.message); await new Promise((ok) => setTimeout(ok, 3000)); return open_(ring); } Object.assign(D, sift(s), { ready: true }); if (!window.DEMO) post('/tz', { tz: Intl.DateTimeFormat().resolvedOptions().timeZone }).catch(() => {}); listen();
+  let s; try { s = await get('/state'); } catch (x) { if (x.locked) return 'locked'; toast(x.message); await new Promise((ok) => setTimeout(ok, 3000)); return open_(ring); } Object.assign(D, sift(s), { ready: true }); if (!window.DEMO) post('/tz', { tz: Intl.DateTimeFormat().resolvedOptions().timeZone }).catch(() => {}); listen();
   const h = location.hash.slice(1); U.who = 'o'; clearStage();  if (!ring) Cast.play($('#hero'), 'greet', land);
   if (h.startsWith('room-')) { U.boot = false; openRoom(h.slice(5)); } else if (['flows', 'library', 'engines', 'apps', 'settings', 'hub', 'ideas'].includes(h)) { U.boot = false; go(h); } else { if (h === 'morning') setTimeout(() => sheet('morning'), ring ? 3400 : 400); if (h === 'vault' || h === 'posts') setTimeout(() => A[h](), ring ? 3400 : 400); bootT = setTimeout(land, 11000); }
-  if (ring) await Portal.leave(U.boot ? $('#hero') : null, U.boot ? land : null);
+  if (ring) await out_(U.boot);
 }
 let left = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { left = Date.now(); return; } if (left && Date.now() - left > 60000) Light.fresh(); if (left && Date.now() - left > 60000 && U.view === 'now' && !U.boot && !U.sheet && !U.deck && !U.call) { Light.bloom(); Light.fresh(); Cast.play($('#hero'), 'greet', () => { const b = $('#hero').getBoundingClientRect(); Light.ripple(b.x + b.width / 2, b.y + b.height / 2); quip(); }); } });
 const fit = () => { const v = window.visualViewport; if (!v) return; const kb = innerHeight - v.height > 120; document.documentElement.style.setProperty('--h', v.height + 'px'); os.style.setProperty('--sb', kb ? '8px' : ''); os.style.transform = v.offsetTop ? `translateY(${v.offsetTop}px)` : ''; const f = $('#feed'); if (f && U.view === 'room') f.scrollTop = f.scrollHeight; }; window.visualViewport?.addEventListener('resize', fit); window.visualViewport?.addEventListener('scroll', fit);

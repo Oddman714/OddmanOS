@@ -160,9 +160,11 @@ function command(id, r) {
 
 // Claude kept on the line for a call: the same rules and the same approval gate as any other turn.
 export const liveArgs = (sid, chat) => { const { args } = command('claude', { prompt: '', sid, model: chat ? '' : 'sonnet' }); args.splice(1, 0, '--input-format', 'stream-json'); return chat ? args : [...args, '--effort', 'low']; };
+// Each app words it differently when a saved conversation is gone.
+export const LOST = /\bno (?:saved )?(?:conversation|session|rollout|thread|chat)s?\b[^\n]{0,40}\b(?:found|exists?|matching)|(?:conversation|session|thread|rollout)[^\n]{0,80}(?:not found|does not exist|doesn't exist|unknown|expired|missing|could not be (?:found|loaded))|(?:couldn't|could not|failed to|unable to|cannot) (?:resume|load|find|restore)[^\n]{0,40}(?:session|conversation|thread|rollout)|couldn't resume/i;
 export function turn(id, r, on) {
   const out = { text: '', sid: r.sid || '', error: '', limit: false, auth: false, usage: null }; let live = '', stopped = false, err = '';
-  if (id === 'grok') { const d = path.join(dirs.home(id), 'prompts'); folder(id, d); r.promptFile = path.join(d, r.id + '.txt'); fs.writeFileSync(r.promptFile, r.prompt, { mode: 0o600, flag: 'wx' }); if (IS_ROOT) fs.chownSync(r.promptFile, UIDS[id], ROOM_GID); }
+  if (id === 'grok') { const d = path.join(dirs.home(id), 'prompts'); folder(id, d); r.promptFile = path.join(d, `${r.id}-${Math.random().toString(36).slice(2, 10)}.txt`); fs.writeFileSync(r.promptFile, r.prompt, { mode: 0o600, flag: 'wx' }); if (IS_ROOT) fs.chownSync(r.promptFile, UIDS[id], ROOM_GID); }
   const { args, stdin } = command(id, r), c = launch(id, args, { cwd: r.cwd, extra: { ODDMAN_RUN: r.token } });
   c.stdin.end(stdin);
   const say = (t) => { live = t; on.text(t); };
@@ -201,7 +203,7 @@ export function turn(id, r, on) {
       clearTimeout(idle); clearTimeout(max); if (buf) line(buf); if (r.promptFile) fs.rm(r.promptFile, { force: true }, () => {});
       if (!out.error && err && !out.text) out.error = err;
       if (!out.error && code !== 0 && !stopped) out.error = err || noise.split('\n').map((s) => s.trim()).filter(Boolean).slice(-3).join(' ').slice(0, 500) || `It stopped unexpectedly (${code}).`;
-      if (out.error) { const all = out.error + ' ' + noise; out.limit = isLimit(all); out.auth = !out.limit && isAuth(all); out.lost = !!r.sid && /(no conversation found|session.*(not found|does not exist|unknown)|no rollout found|thread.*not found|couldn't resume)/i.test(all); }
+      if (out.error) { const all = out.error + ' ' + noise; out.limit = isLimit(all); out.auth = !out.limit && isAuth(all); out.lost = !!r.sid && LOST.test(all); }
       if (out.error && (/^API Error/i.test(out.text) || out.text.trim() === out.error.trim())) out.text = '';
       out.stopped = stopped; ok(out);
     });

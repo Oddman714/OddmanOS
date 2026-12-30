@@ -44,7 +44,8 @@ export function say(room, who, text, { kind = 'chat', meta = {} } = {}) {
 export const edit = (id, meta) => { run('UPDATE messages SET meta=? WHERE id=?', JSON.stringify(meta), id); emit('message', row(one('SELECT * FROM messages WHERE id=?', id))); };
 export const messages = (room, before = 1e15, n = 60) => all('SELECT * FROM messages WHERE room=? AND id<? ORDER BY id DESC LIMIT ?', room, before, n).reverse().map(row);
 
-export function createRoom(title) { const id = uid(), t = Date.now(); run('INSERT INTO rooms(id,title,preview,created,updated) VALUES(?,?,?,?,?)', id, title.trim().slice(0, 60) || 'New room', uid(18), t, t); ws.ensure(id); emit('refresh', 'rooms'); return id; }
+// His phone may name the room itself, so a new chat works before the server has answered. Asking twice gives the same room.
+export function createRoom(title, own = '') { const id = /^[A-Za-z0-9]{12}$/.test(own) ? own : uid(), t = Date.now(); if (own === id && one('SELECT 1 AS x FROM rooms WHERE id=?', id)) return id; run('INSERT INTO rooms(id,title,preview,created,updated) VALUES(?,?,?,?,?)', id, title.trim().slice(0, 60) || 'New room', uid(18), t, t); ws.ensure(id); emit('refresh', 'rooms'); return id; }
 export const room = (id) => { const r = one('SELECT * FROM rooms WHERE id=? AND archived=0', String(id || '')); if (!r) throw new Error('That room is not here any more.'); return r; };
 
 // A private room: only whoever he asks answers, nothing in it is searchable, and no other room or teammate can see into it.
@@ -240,7 +241,8 @@ async function start(r, aside) {
     L.stop = h.stop; if (L.cancel) h.stop(); out = await h.done; if (viaBot && out.text) out.bot = true;
     if (out.away && !r.crew && eng.status.grok.direct && !eng.resting('grok', 'moon')) { away = true; say(r.room, 'o', `${out.error} Grok is stepping in from the moon.`, { kind: 'note' }); k--; continue; }
     if (out.dropped && !out.stopped) { L.text = ''; if (k === 0) continue; }
-    if (out.lost && ses) { run('DELETE FROM sessions WHERE room=? AND engine=?', r.room, desk); ses = null; L.text = ''; continue; }
+    // An old chat that cannot pick up where it left off starts fresh, with what was said here to go on.
+    if (ses && !viaBot && (out.lost || (k === 0 && out.error && !out.text && !out.limit && !out.auth && !out.stopped && !L.steps.length))) { run('DELETE FROM sessions WHERE room=? AND engine=?', r.room, desk); ses = null; L.text = ''; continue; }
     break;
   }
   if (away && !out.bot) out.fell = true;

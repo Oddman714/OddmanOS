@@ -46,7 +46,7 @@ const state = (req) => ({ owner: cfg.OWNER, lock: { ...lock.view(), face: face.s
 const api = {
   'GET /state': (q, b, req) => state(req),
   'POST /tz': (q, b) => { try { new Intl.DateTimeFormat('en-US', { timeZone: b.tz }); } catch { throw new Bad('Unknown time zone.'); } kv.set('tz', b.tz); return {}; },
-  'POST /rooms': (q, b) => ({ id: brain.createRoom(String(b.title || 'New room')) }),
+  'POST /rooms': (q, b) => ({ id: brain.createRoom(String(b.title || 'New room'), String(b.id || '')) }),
   'POST /room': (q, b) => { const r = brain.room(b.id); if (b.title) run('UPDATE rooms SET title=? WHERE id=?', String(b.title).trim().slice(0, 60) || r.title, r.id); if (b.archived) { if (one("SELECT 1 AS x FROM runs WHERE room=? AND status IN ('queued','running')", r.id)) throw new Bad('Something is still running in that room. Stop it first.'); run('UPDATE rooms SET archived=1 WHERE id=?', r.id); } emit('refresh', 'rooms'); return {}; },
   'GET /messages': (q) => { const r = brain.room(q.get('room')); return { room: { id: r.id, title: r.title, repo: r.repo, branch: r.branch, site: r.site, preview: r.preview }, messages: brain.messages(r.id, Number(q.get('before')) || 1e15) }; },
   'GET /pulse': (q) => pulse.read(q.get('room'), q.has('fresh')), 'POST /pulse': (q, b) => { pulse.setSite(b.room, b.site); emit('refresh', 'rooms'); return {}; }, 'POST /pulse/fix': async (q, b) => { await pulse.fix(b.room); return {}; },
