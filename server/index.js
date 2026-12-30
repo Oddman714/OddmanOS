@@ -29,7 +29,7 @@ async function body(req, max = 1.5e6) { const a = []; let n = 0; for await (cons
 async function toDisk(req, max) { const f = path.join(cfg.dirs.tmp, uid(12)); let n = 0; try { await pipeline(req, new Transform({ transform(c, _, cb) { n += c.length; cb(n > max ? new Bad('That file is too large.', 413) : null, c); } }), fs.createWriteStream(f, { mode: 0o600 })); } catch (e) { fs.rmSync(f, { force: true }); throw e; } if (!n) { fs.rmSync(f, { force: true }); throw new Bad('That file was empty.'); } return f; }
 
 const clients = new Map(); brain.hooks.watching = () => iphone.listening() || [...clients.values()].some((c) => c.visible); push.badge.count = iphone.waiting;
-bus.on('event', (e) => { const s = `data: ${JSON.stringify(e)}\n\n`; for (const c of clients.values()) c.res.write(s); });
+bus.on('event', (e) => { if (e.type === 'message' && e.data?.meta) e = { ...e, data: peek.shapes(e.data) }; const s = `data: ${JSON.stringify(e)}\n\n`; for (const c of clients.values()) c.res.write(s); });
 setInterval(() => { for (const c of clients.values()) { if (c.visible) lock.touch(c.key); if (!lock.isOpen(c.key)) { c.res.end('data: {"type":"lock"}\n\n'); continue; } c.res.write('data: {"type":"hi"}\n\n'); } }, 20000).unref();
 eng.events.on('login', (l) => emit('login', l)); eng.events.on('status', () => emit('refresh', 'engines'));
 // He hears about a sign-out when it happens, not when something was already missed.
@@ -48,7 +48,7 @@ const api = {
   'POST /tz': (q, b) => { try { new Intl.DateTimeFormat('en-US', { timeZone: b.tz }); } catch { throw new Bad('Unknown time zone.'); } kv.set('tz', b.tz); return {}; },
   'POST /rooms': (q, b) => ({ id: brain.createRoom(String(b.title || 'New room'), String(b.id || '')) }),
   'POST /room': (q, b) => { const r = brain.room(b.id); if (b.title) run('UPDATE rooms SET title=? WHERE id=?', String(b.title).trim().slice(0, 60) || r.title, r.id); if (b.archived) { if (one("SELECT 1 AS x FROM runs WHERE room=? AND status IN ('queued','running')", r.id)) throw new Bad('Something is still running in that room. Stop it first.'); run('UPDATE rooms SET archived=1 WHERE id=?', r.id); } emit('refresh', 'rooms'); return {}; },
-  'GET /messages': (q) => { const r = brain.room(q.get('room')); return { room: { id: r.id, title: r.title, repo: r.repo, branch: r.branch, site: r.site, preview: r.preview }, messages: brain.messages(r.id, Number(q.get('before')) || 1e15) }; },
+  'GET /messages': (q) => { const r = brain.room(q.get('room')); return { room: { id: r.id, title: r.title, repo: r.repo, branch: r.branch, site: r.site, preview: r.preview }, messages: brain.messages(r.id, Number(q.get('before')) || 1e15).map(peek.shapes) }; },
   'GET /pulse': (q) => pulse.read(q.get('room'), q.has('fresh')), 'POST /pulse': (q, b) => { pulse.setSite(b.room, b.site); emit('refresh', 'rooms'); return {}; }, 'POST /pulse/fix': async (q, b) => { await pulse.fix(b.room); return {}; },
   'GET /check': (q, b, req) => checkup({ https: HTTPS(req) }), 'POST /check/live': () => ({ room: firstLight() }),
   'POST /send': (q, b) => brain.send(b.room, b), 'POST /now': (q, b) => brain.answerNow(b.id), 'POST /warm': (q, b) => brain.warm(b.room, b.to || 'o'), 'POST /merge': (q, b) => brain.merge(b.from, b.to), 'POST /private': (q, b) => brain.setPrivate(b.room, !!b.on),
@@ -179,6 +179,8 @@ async function handle(req, res) {
   }
   if ((m = /^\/p\/(\w{12,40})\/(.*)$/.exec(p)) && ['GET', 'HEAD'].includes(req.method)) {
     const r = one('SELECT id FROM rooms WHERE preview=?', m[1]); if (!r) throw new Bad('Not found', 404); let f; try { f = ws.safe(r.id, decodeURIComponent(m[2])); if (fs.statSync(f).isDirectory()) f = ws.safe(r.id, path.join(decodeURIComponent(m[2]), 'index.html')); if (!fs.statSync(f).isFile()) throw 0; } catch { throw new Bad('Not found', 404); }
+    // Chats show a light copy, so a picture is there at once instead of arriving in strips.
+    if (u.searchParams.has('w')) { const t = await peek.small(f, +u.searchParams.get('w')); if (t) return sendFile(req, res, t, { 'Cache-Control': u.searchParams.has('v') ? 'private, max-age=31536000, immutable' : 'no-cache', 'Access-Control-Allow-Origin': '*', 'Content-Security-Policy': 'sandbox', 'Referrer-Policy': 'no-referrer' }); if (/\.(mp4|mov|webm|m4v)$/i.test(f)) throw new Bad('Not found', 404); }
     // Anything a bot builds runs in its own locked box, away from this OS and its login.
     return sendFile(req, res, f, { 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*', 'Content-Security-Policy': 'sandbox allow-scripts allow-pointer-lock allow-popups allow-forms allow-modals allow-downloads', 'Referrer-Policy': 'no-referrer', ...(u.searchParams.has('dl') ? { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(f))}` } : {}) });
   }
@@ -226,7 +228,8 @@ async function handle(req, res) {
   }
   if (!['GET', 'HEAD'].includes(req.method)) throw new Bad('Not found', 404);
   // iPhone colors the strip behind the clock from these two files, before the app has drawn anything, so they carry his look already.
-  if (/(?:^|;\s*)os_look=night/.test(req.headers.cookie || '') && (p === '/' || p === '/index.html' || p === '/manifest.webmanifest')) { const h = p[1] !== 'm', b = Buffer.from(fs.readFileSync(path.join(PUB, h ? 'index.html' : 'manifest.webmanifest'), 'utf8').replace(h ? 'name="theme-color" content="#f7f7f8"' : /#f7f7f8/g, h ? 'name="theme-color" content="#060609"' : '#060609')); res.writeHead(200, { 'Content-Type': type(h ? 'x.html' : 'x.webmanifest'), 'Cache-Control': 'no-cache', ...(h ? SEC : {}), 'Content-Length': b.length }); return res.end(req.method === 'HEAD' ? undefined : b); }
+  // iPhone keeps the color of the strip behind the clock from the moment the icon was added, and it asks for the manifest without a cookie. So the page itself names the manifest that matches his look.
+  { const h = p === '/' || p === '/index.html', dark = h ? /(?:^|;\s*)os_look=night/.test(req.headers.cookie || '') : u.searchParams.get('look') === 'night'; if (dark && (h || p === '/manifest.webmanifest')) { let t = fs.readFileSync(path.join(PUB, h ? 'index.html' : 'manifest.webmanifest'), 'utf8'); t = h ? t.replace('name="theme-color" content="#f7f7f8"', 'name="theme-color" content="#060609"').replace('href="manifest.webmanifest"', 'href="manifest.webmanifest?look=night"').replace('<html lang="en">', '<html lang="en" class="dk" style="background:#060609">') : t.replace(/#f7f7f8/g, '#060609'); const b = Buffer.from(t); res.writeHead(200, { 'Content-Type': type(h ? 'x.html' : 'x.webmanifest'), 'Cache-Control': 'no-cache', ...(h ? SEC : {}), 'Content-Length': b.length }); return res.end(req.method === 'HEAD' ? undefined : b); } }
   const f = path.normalize(path.join(PUB, p === '/' ? 'index.html' : decodeURIComponent(p))); if (!f.startsWith(PUB + path.sep) || !fs.statSync(f, { throwIfNoEntry: false })?.isFile()) throw new Bad('Not found', 404);
   sendFile(req, res, f, { ...SEC, 'Cache-Control': /\.(woff2|png)$/.test(f) ? 'public, max-age=604800' : 'no-cache' });
 }

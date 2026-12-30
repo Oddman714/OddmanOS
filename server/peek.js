@@ -19,8 +19,38 @@ async function grab(room, rel, at) {
 export async function open(room, rel, at = '') {
   const g = await grab(room, String(rel || ''), at), b = g.read(TEXT_MAX + 4), doc = DOC.test(g.name), text = !doc && wordy(b); return { path: rel, at, size: g.size, ts: g.ts, doc, text: text ? b.subarray(0, TEXT_MAX).toString('utf8').replace(/\uFFFD$/, '') : null, more: text && g.size > TEXT_MAX };
 }
+// How wide and tall a picture is, straight from its first bytes, so the chat can hold its place before it arrives.
+const PIC = /\.(png|jpe?g|webp|gif)$/i, VID = /\.(mp4|mov|webm|m4v)$/i;
+export function shape(b) {
+  try {
+    if (b.readUInt32BE(0) === 0x89504e47) return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+    if (b.toString('latin1', 0, 3) === 'GIF') return { w: b.readUInt16LE(6), h: b.readUInt16LE(8) };
+    if (b.toString('latin1', 8, 12) === 'WEBP') { const k = b.toString('latin1', 12, 16); return k === 'VP8X' ? { w: 1 + b.readUIntLE(24, 3), h: 1 + b.readUIntLE(27, 3) } : k === 'VP8L' ? { w: 1 + (b.readUInt32LE(21) & 0x3fff), h: 1 + ((b.readUInt32LE(21) >>> 14) & 0x3fff) } : { w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff }; }
+    if (b.readUInt16BE(0) === 0xffd8) { let i = 2, turn = 1; while (i < b.length - 9) { if (b[i] !== 0xff) { i++; continue; } const m = b[i + 1], n = b.readUInt16BE(i + 2); if (m === 0xe1 && b.toString('latin1', i + 4, i + 8) === 'Exif') { const t = i + 10, le = b.toString('latin1', t, t + 2) === 'II', u16 = (o) => le ? b.readUInt16LE(o) : b.readUInt16BE(o), d = t + (le ? b.readUInt32LE(t + 4) : b.readUInt32BE(t + 4)); for (let k = 0, c = u16(d); k < c && k < 60; k++) if (u16(d + 2 + k * 12) === 0x112) turn = u16(d + 10 + k * 12); } if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) { const h = b.readUInt16BE(i + 5), w = b.readUInt16BE(i + 7); return turn > 4 ? { w: h, h: w } : { w, h }; } i += 2 + n; } }
+  } catch { /* not a whole picture yet */ } return {};
+}
+// The same, for every picture a message carries: [width, height] by path. Read once, then from memory until the file changes.
+const seenS = new Map(); export function shapes(m) {
+  const l = (m.meta?.files || (m.kind === 'file' && m.meta?.path ? [m.meta.path] : [])).filter((p) => PIC.test(p)).slice(0, 12); if (!l.length) return m; const o = {};
+  for (const p of l) try { const f = ws.safe(m.room, p), s = fs.statSync(f), k = `${f}|${s.size}|${s.mtimeMs}`; let r = seenS.get(k); if (!r) { const d = fs.openSync(f, 'r'), b = Buffer.alloc(Math.min(s.size, 400e3)); try { fs.readSync(d, b, 0, b.length, 0); } finally { fs.closeSync(d); } r = shape(b); if (seenS.size > 2000) seenS.clear(); seenS.set(k, r); } if (r.w && r.h) o[p] = [r.w, r.h]; } catch { /* gone, the card says so */ }
+  return Object.keys(o).length ? { ...m, dim: o } : m;
+}
+const clips = new Map(); async function clip(f, g) { if (clips.has(g.tag)) return clips.get(g.tag); const o = await io.run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:stream_side_data=rotation', '-of', 'json', f], { cwd: os.tmpdir(), ms: 8000 }); let r = {}; try { const s = JSON.parse(o).streams[0], q = Math.abs(s.side_data_list?.find((x) => x.rotation != null)?.rotation || 0) % 180; r = q ? { w: s.height, h: s.width } : { w: s.width, h: s.height }; } catch { /* unknown */ } if (clips.size > 400) clips.clear(); clips.set(g.tag, r); return r; }
+// A light copy of a picture, or the first frame of a video. Made once, kept until the file changes, two at a time.
+const THUMB = path.join(DATA, 'thumbs'), making = new Map(); let slots = 2; const queue = [];
+const turnFor = () => slots > 0 ? (slots--, Promise.resolve()) : new Promise((ok) => queue.push(ok)), free = () => { const n = queue.shift(); if (n) n(); else slots++; };
+export async function small(f, w) {
+  const v = VID.test(f), W = w <= 240 ? 240 : 900; if (!v && !/\.(png|jpe?g|webp)$/i.test(f)) return ''; let s; try { s = fs.statSync(f); } catch { return ''; } if (!v && s.size < (W === 240 ? 24e3 : 160e3)) return ''; if (s.size > (v ? 600e6 : 60e6)) return '';
+  let kind = ''; if (!v) { const b = Buffer.alloc(16), d = fs.openSync(f, 'r'); fs.readSync(d, b, 0, 16, 0); fs.closeSync(d); kind = b.readUInt32BE(0) === 0x89504e47 ? 'png' : b.readUInt16BE(0) === 0xffd8 ? 'jpeg' : b.toString('latin1', 8, 12) === 'WEBP' ? 'webp' : ''; if (!kind) return ''; }
+  const id = crypto.createHash('sha256').update(`${f}|${s.size}|${s.mtimeMs}|${W}`).digest('hex').slice(0, 32), out = path.join(THUMB, id + (v ? '.jpg' : '.webp')); if (fs.existsSync(out)) return out; if (making.has(id)) return making.get(id);
+  const job = (async () => { await turnFor(); const t = fs.mkdtempSync(path.join(os.tmpdir(), 'os-t-')), raw = path.join(t, v ? 'o.jpg' : 'o.webp'); try {
+    fs.mkdirSync(THUMB, { recursive: true }); if (v) await io.run('ffmpeg', ['-v', 'error', '-ss', '0.3', '-i', f, '-frames:v', '1', '-vf', `scale='min(${W},iw)':-2`, '-q:v', '4', raw], { cwd: t, ms: 20000 }); else await io.run('convert', ['-limit', 'memory', '512MiB', '-limit', 'time', '20', `${kind}:${f}[0]`, '-auto-orient', '-strip', '-resize', `${W}x1600>`, '-quality', '82', raw], { cwd: t, ms: 25000 });
+    if (!fs.existsSync(raw) || !fs.statSync(raw).size || (!v && fs.statSync(raw).size > s.size)) return ''; fs.copyFileSync(raw, out + '.part'); fs.renameSync(out + '.part', out); tidyT(); return out; } catch { return ''; } finally { fs.rmSync(t, { recursive: true, force: true }); free(); } })();
+  making.set(id, job); try { return await job; } finally { making.delete(id); }
+}
+let tidied = 0; function tidyT() { if (++tidied % 40) return; try { const l = fs.readdirSync(THUMB).map((n) => { const s = fs.statSync(path.join(THUMB, n)); return [n, s.mtimeMs, s.size]; }).sort((a, b) => b[1] - a[1]); let n = 0; for (const [k, , z] of l) if ((n += z) > 400e6) fs.rmSync(path.join(THUMB, k), { force: true }); } catch { /* next time */ } }
 export async function glimpse(room, paths) {
-  const out = {}; for (const p of (Array.isArray(paths) ? paths : []).slice(0, 60)) { try { const g = await grab(room, String(p), ''), b = g.read(2800); out[p] = { size: g.size, ts: g.ts, text: !DOC.test(g.name) && g.size && wordy(b) ? b.toString('utf8').replace(/\uFFFD+$/, '').slice(0, 1800) : '' }; } catch { out[p] = { gone: true }; } } return out;
+  const out = {}; for (const p of (Array.isArray(paths) ? paths : []).slice(0, 60)) { try { const g = await grab(room, String(p), ''), b = g.read(2800); out[p] = { size: g.size, ts: g.ts, ...(PIC.test(g.name) ? shape(g.read(400e3)) : VID.test(g.name) ? await clip(ws.safe(room, String(p)), g) : {}), text: !DOC.test(g.name) && g.size && wordy(b) ? b.toString('utf8').replace(/\uFFFD+$/, '').slice(0, 1800) : '' }; } catch { out[p] = { gone: true }; } } return out;
 }
 export const io = { run: (cmd, args, { cwd, uid, ms }) => new Promise((ok) => { const c = execFile(cmd, args, { cwd, timeout: ms, killSignal: 'SIGKILL', maxBuffer: 8e6, ...(uid ? { uid, gid: uid } : {}), env: { PATH: process.env.PATH, HOME: cwd, LANG: 'C.UTF-8' } }, (e, o) => ok(e ? null : String(o))); c.on('error', () => ok(null)); }) };
 let line = Promise.resolve(); const busy = new Map();

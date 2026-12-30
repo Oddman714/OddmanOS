@@ -195,3 +195,9 @@ Room settings, **Open it in the Claude app** uses Claude's own Remote Control. T
 **Rooms** (`public/rooms.js`): one spring moves the whole row; the arcs behind it and the Hub's blades are drawn by `layer()` in `public/light.js` on a canvas of their own (`#light2`), which fades with CSS over the usual background.
 
 **Names**: `calledOn` in `server/brain.js` hears a name typed without the @, only when he is talking to that bot, not about it.
+
+**Quiet** (`public/quiet.js`): in a room, after 4 s of no touch while a bot works (8 s otherwise) `U.quiet` puts `.hush` on `#os`. `can()` in `public/app.js` is the one list of reasons to keep the menus: typing, a sheet, a question, a waiting message. It is read before every draw.
+
+**Pictures**: `/p/<preview>/<path>?w=900` serves a light copy from `DATA/thumbs` (`small` in `server/peek.js`). Messages leave the server with `dim`, so `rows` in `public/files.js` can lay pictures out whole before they arrive.
+
+**The strip behind the clock**: iPhone fixes its color when the icon is added and fetches the manifest without cookies, so `/` links `manifest.webmanifest?look=night` in dark mode. Apps cannot draw behind the clock since iOS 26.1.

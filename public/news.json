@@ -1,5 +1,34 @@
 [
  {
+  "v": "1.38.0",
+  "date": "2026-12-30",
+  "items": [
+   {
+    "title": "The chat takes the whole screen",
+    "notes": [
+     "While you watch the bots work, the menus slide away. Tap the chat, or the small button at the bottom, and they come back.",
+     "They also come back by themselves for a question or when the work is done. Turn it off under Settings."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "Pictures arrive whole",
+    "notes": [
+     "Pictures fit the chat with nothing cut off, load as a lighter copy, and try again if one stalls."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "No white bar, no stray words",
+    "notes": [
+     "The strip behind the clock takes the app's own color once you add the icon again.",
+     "Long words stay inside their cards."
+    ],
+    "by": "claude"
+   }
+  ]
+ },
+ {
   "v": "1.37.4",
   "date": "2026-12-30",
   "items": [

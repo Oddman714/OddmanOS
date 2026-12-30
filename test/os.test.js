@@ -541,3 +541,8 @@ test('the key his phone labels Send is wired to send', () => {
   const h = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8'), a = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(h, /id="ask"[^>]*enterkeyhint="send"/); assert.match(a, /key === 'Enter' && !x\.isComposing && \(FINGER\(\) \|\| !x\.shiftKey\)/); assert.match(a, /'beforeinput'[^\n]*submit\(\)/); assert.match(a, /'touchend'[^\n]*#go[^\n]*submit\(\)/);
 });
+
+test('a picture says how big it is, turned the way it was taken', async () => {
+  const { shape } = await import('../server/peek.js'); const png = Buffer.alloc(32); png.writeUInt32BE(0x89504e47, 0); png.writeUInt32BE(1080, 16); png.writeUInt32BE(1920, 20); assert.deepEqual(shape(png), { w: 1080, h: 1920 }); assert.deepEqual(shape(Buffer.from('not a picture')), {});
+  const m = JSON.parse(fs.readFileSync(new URL('../public/manifest.webmanifest', import.meta.url), 'utf8')), h = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8'); assert.equal(m.theme_color, undefined); assert.ok(!/status-bar-style/.test(h)); assert.ok(h.includes('href="manifest.webmanifest"') && h.includes('name="theme-color" content="#f7f7f8"') && h.includes('<html lang="en">'), 'the server swaps these three for dark');
+});
