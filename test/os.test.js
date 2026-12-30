@@ -536,3 +536,8 @@ test('a sign-in check that never answers cannot hold anything up', async () => {
   fs.writeFileSync(cfgBin, '#!/bin/sh\nsetsid sleep 20 &\nexit 0\n', { mode: 0o755 }); const t = Date.now(), r = await eng.quick('claude', ['auth', 'status'], 5000); assert.ok(Date.now() - t < 4000, 'a helper left behind must not keep the check open'); assert.ok(r); if (was) fs.writeFileSync(cfgBin, was, { mode: 0o755 }); else fs.rmSync(cfgBin);
   const src = fs.readFileSync(new URL('../server/index.js', import.meta.url), 'utf8'); assert.ok(!/await ready/.test(src), 'nothing he sends waits for the check');
 });
+
+test('the key his phone labels Send is wired to send', () => {
+  const h = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8'), a = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(h, /id="ask"[^>]*enterkeyhint="send"/); assert.match(a, /key === 'Enter' && !x\.isComposing && \(FINGER\(\) \|\| !x\.shiftKey\)/); assert.match(a, /'beforeinput'[^\n]*submit\(\)/); assert.match(a, /'touchend'[^\n]*#go[^\n]*submit\(\)/);
+});

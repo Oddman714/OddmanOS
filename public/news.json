@@ -1,5 +1,20 @@
 [
  {
+  "v": "1.37.3",
+  "date": "2026-12-30",
+  "items": [
+   {
+    "title": "The Send key sends",
+    "notes": [
+     "The blue Send key on your keyboard sends the message. It only added a new line before.",
+     "The round arrow still sends if your thumb slides a little.",
+     "If a message can't go, you're told, and your words stay."
+    ],
+    "by": "claude"
+   }
+  ]
+ },
+ {
   "v": "1.37.2",
   "date": "2026-12-29",
   "items": [
