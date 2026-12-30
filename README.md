@@ -187,3 +187,5 @@ Room settings, **Open it in the Claude app** uses Claude's own Remote Control. T
 - `public/vox.js` replaces sound that iOS paused, and gives up after three seconds of no input instead of listening forever.
 
 **Quick updates** (`public/updates.js`): Today shows what needs him first, then running jobs, plans, rooms with something new since he last looked, news, the brief and the next flow. Each note is one entry in `todos()` with a slim line and a `more()` for when it opens. The open one grows out of its note on a spring and can be pulled down. The message bar's real height is in `--barh`, and Today and the chats keep clear of it.
+
+**Touch effects** (`touched` in `public/light.js`): nine answers to a finger on the empty background, drawn inside the background itself, up to four at once. Shuffle deals each one before any repeats. His choice is `U.touch`.
