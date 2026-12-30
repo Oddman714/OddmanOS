@@ -1,5 +1,47 @@
 [
  {
+  "v": "1.40.0",
+  "date": "2026-12-30",
+  "items": [
+   {
+    "title": "Smart storage",
+    "notes": [
+     "Storage, under Settings, shows what takes space and what could go. Old giants, exact copies and archived rooms are only suggested. You decide.",
+     "What you remove waits two weeks in Recently deleted. Leftovers that can be made again are cleared every night."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "Faster",
+    "notes": [
+     "About half the data the first time you open a new version, and a much quicker home page once you have years of chats."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "Booked without your yes",
+    "notes": [
+     "If a post is booked or goes out with no approval from you on the card, you hear about it right away."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "Where you are signed in",
+    "notes": [
+     "See every device under Your lock, and sign out just the one you lost."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "Tested before it goes live",
+    "notes": [
+     "Every update has to pass every test first. If one fails, the version you have stays."
+    ],
+    "by": "claude"
+   }
+  ]
+ },
+ {
   "v": "1.39.0",
   "date": "2026-12-30",
   "items": [

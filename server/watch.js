@@ -14,6 +14,7 @@ import * as backup from './backup.js';
 import * as shop from './shop.js';
 import * as push from './push.js';
 import { clock } from './flows.js';
+import * as tidy from './tidy.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS hops(run TEXT NOT NULL, step TEXT NOT NULL, ts INTEGER NOT NULL, note TEXT DEFAULT '', PRIMARY KEY(run, step));
 CREATE TABLE IF NOT EXISTS issues(k TEXT PRIMARY KEY, title TEXT NOT NULL, note TEXT DEFAULT '', room TEXT DEFAULT '', level TEXT NOT NULL, state TEXT NOT NULL, n INTEGER DEFAULT 1, first INTEGER, last INTEGER, told INTEGER DEFAULT 0);
@@ -62,7 +63,10 @@ export function look() {
   for (const m of all("SELECT m.id, m.room FROM messages m JOIN rooms r ON r.id=m.room WHERE m.who='you' AND m.kind='chat' AND m.ts>? AND m.ts<? AND r.shop=0 AND r.archived=0 AND NOT EXISTS(SELECT 1 FROM runs u WHERE u.chain=m.id) AND NOT EXISTS(SELECT 1 FROM messages o WHERE o.room=m.room AND o.id>m.id AND o.ts<m.ts+60000 AND o.who='o')", Math.max(now - DAY, kv.get('watch.since', now)), now - 90e3)) flag('msg:' + m.id, { title: 'A message went nowhere', note: `In ${roomName(m.room)}. It arrived, but nobody was asked to answer it. Send it again.`, room: m.room, level: 'hard' });
   // Two real failures in a row on the same bot means the connection, not the question.
   for (const e of ENGINES) { const l = all("SELECT status, error, ended FROM runs WHERE engine=? AND crew='' AND peek=0 AND status IN ('done','failed') AND ended>? ORDER BY ended DESC LIMIT 2", e, now - 3 * HR); if (l.length === 2 && l.every((x) => x.status === 'failed') && !eng.resting(e, 'moon')) flag('engine:' + e, { title: `${NAMES[e]} keeps failing`, note: `Twice in a row: ${clean(l[0].error, 120) || 'no reason given'}`, level: 'hard' }); }
-  { const s = fs.statfsSync(DATA), free = s.bavail * s.bsize; if (free < 400e6) flag('disk', { title: 'The server is almost full', note: `${Math.round(free / 1e6)} MB left. Make the volume bigger in Railway.`, level: 'hard' }); }
+  { const { free, total } = tidy.io.space(), d = tidy.lasts(); if (free < 500e6 || free < total * .07) flag('disk', { title: 'The server is almost full', note: `${tidy.say(free)} left. Open Storage to see what can go, or make the volume bigger in Railway.`, level: 'hard' }); else if (d && d < 21) flag('disk', { title: `The server is full in about ${d} days`, note: `At the pace of the last weeks. ${tidy.say(free)} left now. Storage shows what can go.`, level: 'soft' }); }
+  // Something went out or got booked and no yes of his is on record. Grok Bots post with their own tools, so this app cannot stop them, but it can tell him at once.
+  for (const p of all("SELECT p.id, p.title, p.room, p.place, p.state, s.ts FROM posts p JOIN post_steps s ON s.post=p.id AND s.state=p.state WHERE p.state IN ('booked','live') AND s.ts>? AND NOT EXISTS(SELECT 1 FROM post_steps y WHERE y.post=p.id AND y.state='approved')", Math.max(now - 3 * DAY, kv.get('posts.since', now)))) if (one('SELECT state FROM issues WHERE k=?', 'post:' + p.id)?.state !== 'seen') trouble('post:' + p.id, { title: `${p.state === 'live' ? 'Posted' : 'Booked'} without your yes`, note: `${cut(p.title, 60)}${p.place ? `, ${cut(p.place, 40)}` : ''}. There is no approval from you on the card. If you said yes in the chat, hide this.`, room: p.room, level: 'hard' });
+  for (const i of all("SELECT k FROM issues WHERE state='open' AND k LIKE 'post:%'")) { const id = i.k.slice(5); if (!one("SELECT 1 AS x FROM posts WHERE id=? AND state IN ('booked','live')", id) || one("SELECT 1 AS x FROM post_steps WHERE post=? AND state='approved'", id)) fixed(i.k); }
   for (const i of all("SELECT k FROM issues WHERE state='open' AND (k LIKE 'run:%' OR k LIKE 'engine:%' OR k='disk')")) if (!here.has(i.k)) fixed(i.k); for (const i of all("SELECT k FROM issues WHERE state='open' AND k LIKE 'msg:%' AND first<?", now - DAY)) fixed(i.k);
   for (const i of all("SELECT k FROM issues WHERE state='open' AND k LIKE 'phone:%' AND last<?", now - 2 * DAY)) fixed(i.k);
 }
@@ -124,8 +128,8 @@ export const view = () => ({ ...brief(), on: settings().on, issues: open(), past
 export function set(b = {}) { if (b.on !== undefined) kv.set('watch', { ...settings(), on: !!b.on }); emit('refresh', 'watch'); return settings(); }
 let round = 0; export function tick() {
   if (process.uptime() < io.calm) return; // a server that just woke up is still finding its feet
-  if (!kv.get('watch.since', 0)) kv.set('watch.since', Date.now()); look(); const c = clock(), s = settings(); if (++round % 60 === 1) run('DELETE FROM hops WHERE ts<?', Date.now() - 30 * DAY);
+  for (const k of ['watch.since', 'posts.since']) if (!kv.get(k, 0)) kv.set(k, Date.now()); look(); const c = clock(), s = settings(); if (++round % 60 === 1) run('DELETE FROM hops WHERE ts<?', Date.now() - 30 * DAY);
   if (s.on && !busy && s.last !== c.date && c.mins >= s.at && c.mins < s.at + 720) { kv.set('watch', { ...s, last: c.date }); probe({ by: 'clock' }); }
-  const b = kv.get('backup.auto', {}); if (!saving && kv.get('backup.day', '') !== c.date && c.mins >= 3 * 60 + 20) { kv.set('backup.day', c.date); save().catch(() => {}); }
+  const b = kv.get('backup.auto', {}); if (!saving && kv.get('backup.day', '') !== c.date && c.mins >= 3 * 60 + 20) { kv.set('backup.day', c.date); save().catch(() => {}).then(() => tidy.tidy()).catch((e) => console.error('tidy', e.message)); }
   const own = kv.get('backed', 0); if (Date.now() - own > 14 * DAY && b.at) trouble('copy', { title: own ? 'Your own copy is getting old' : 'Keep one copy off the server', note: 'The nightly backups live on the same server as everything else. Save one to your iPhone.', level: 'todo' }); else if (own) fixed('copy');
 }

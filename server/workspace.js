@@ -23,6 +23,8 @@ export function safe(room, rel, { write = false } = {}) {
   return want;
 }
 export function put(room, rel, data) { const f = safe(room, rel, { write: true }); if (fs.existsSync(f)) fs.unlinkSync(f); fs.writeFileSync(f, data, { flag: 'wx' }); own(f, 0o664); return path.relative(fs.realpathSync(dirs.work(room)), f); }
+// Puts a file that is already on this disk into a room, without reading it into memory.
+export function take(room, rel, from) { const f = safe(room, rel, { write: true }); if (fs.existsSync(f)) throw new Error('Something else has that name now.'); try { fs.renameSync(from, f); } catch (e) { if (e.code !== 'EXDEV') throw e; fs.copyFileSync(from, f); fs.rmSync(from, { force: true }); } own(f, 0o664); return path.relative(fs.realpathSync(dirs.work(room)), f); }
 export function unique(room, rel) {
   const d = path.dirname(rel), x = path.extname(rel), b = path.basename(rel, x); let n = rel;
   for (let i = 2; fs.existsSync(safe(room, n)); i++) n = path.join(d, `${b}-${i}${x}`);
@@ -36,7 +38,7 @@ export function list(room, max = 2000) {
 }
 
 // Undo: every bot turn is snapshotted into a history the bots cannot reach.
-const git = (room, args) => exec('git', ['-c', 'safe.directory=*', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'user.name=Oddman OS', '-c', 'user.email=os@localhost', '-c', 'commit.gpgsign=false', '-c', 'gc.auto=200', `--git-dir=${dirs.snap(room)}`, `--work-tree=${dirs.work(room)}`, ...args], { cwd: dirs.work(room), maxBuffer: 64e6, env: { PATH: process.env.PATH, HOME: dirs.tmp, GIT_CONFIG_NOSYSTEM: '1' } });
+const git = (room, args) => exec('git', ['-c', 'safe.directory=*', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'user.name=Oddman OS', '-c', 'user.email=os@localhost', '-c', 'commit.gpgsign=false', '-c', 'gc.auto=0', `--git-dir=${dirs.snap(room)}`, `--work-tree=${dirs.work(room)}`, ...args], { cwd: dirs.work(room), maxBuffer: 64e6, env: { PATH: process.env.PATH, HOME: dirs.tmp, GIT_CONFIG_NOSYSTEM: '1' } });
 const locks = new Map();
 const serial = (room, f) => { const p = (locks.get(room) || Promise.resolve()).then(f, f); locks.set(room, p.catch(() => {})); return p; };
 export const snapshot = (room, label) => serial(room, async () => {
@@ -62,8 +64,17 @@ export async function changed(room, a, b) {
   for (let i = 0; i + 1 < o.length; i += 2) r.push({ how: o[i][0], path: o[i + 1] });
   return r;
 }
+// Packs the history tightly. Only the nightly tidy does this, one room at a time, so nothing heavy ever runs while somebody is working.
+const tight = (room) => git(room, ['-c', 'pack.threads=1', '-c', 'pack.windowMemory=64m', '-c', 'core.bigFileThreshold=4m', 'repack', '-a', '-d', '-q']);
+export const press = (room) => serial(room, async () => { if (!fs.existsSync(path.join(dirs.snap(room), 'HEAD'))) return 0; const n = parseInt((await git(room, ['count-objects'])).stdout, 10) || 0; if (n < 300) return 0; await tight(room); await git(room, ['prune-packed', '-q']); return n; });
+// Lets go of undo points older than a time. The last thirty always stay, and every point that stays keeps its name, so nothing that can still be undone changes.
+export const forget = (room, before, least = 30) => serial(room, async () => {
+  const g = dirs.snap(room); if (!fs.existsSync(path.join(g, 'HEAD'))) return 0; const l = (await git(room, ['log', '--first-parent', '--format=%H %ct', 'HEAD'])).stdout.trim().split('\n').filter(Boolean).map((x) => x.split(' ')); let n = l.findIndex(([, t]) => +t * 1000 < before); if (n < 0 || l.length <= least) return 0; n = Math.max(n, least); if (n >= l.length) return 0;
+  const edge = l[n - 1][0], f = path.join(g, 'shallow'), was = fs.existsSync(f) ? fs.readFileSync(f) : null; if (was?.toString().trim() === edge) return 0; fs.writeFileSync(f, edge + '\n'); try { await git(room, ['cat-file', '-e', `${edge}^{tree}`]); await git(room, ['reflog', 'expire', '--expire=now', '--all']); await tight(room); await git(room, ['prune', '--expire=now']); await git(room, ['fsck', '--connectivity-only', '--no-dangling', '--no-progress']); } catch (e) { if (await has(room, l.at(-1)[0])) { if (was) fs.writeFileSync(f, was); else fs.rmSync(f, { force: true }); } throw e; } return l.length - n;
+});
+const has = (room, c) => git(room, ['cat-file', '-e', `${c}^{tree}`]).then(() => true, () => false);
 export async function restore(room, commit, label) {
-  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('Nothing to undo there.');
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('Nothing to undo there.'); if (!await has(room, commit)) throw new Error('That was too long ago to undo. Older points are let go to save space.');
   await snapshot(room, 'Before undo');
   await serial(room, async () => { await git(room, ['read-tree', '--reset', '-u', commit]); const base = dirs.work(room); for (const f of list(room, 5000)) { try { own(path.join(base, f.path), 0o664); } catch { /* fine */ } } const fix = (d) => { own(d, 0o2775); for (const e of fs.readdirSync(d, { withFileTypes: true })) if (e.isDirectory() && !SKIP.has(e.name)) fix(path.join(d, e.name)); }; fix(base); });
   return snapshot(room, label);

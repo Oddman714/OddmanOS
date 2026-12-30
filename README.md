@@ -104,10 +104,18 @@ From then on each message wakes that routine, and the bot sends its answer, prog
 - **Message trail**: `hops` keeps when a message was pressed, arrived, delivered to a Grok Bot, opened in full, and answered. Every 20 seconds `look` finds what is standing still: a queue that forgot itself (started again by itself), a delivery nobody opened, a bot gone quiet, a message nobody was asked to answer, one bot failing twice in a row, a full disk.
 - **His phone** writes down errors, a Send that did nothing (and sends it), buttons that did not answer, freezes and a dead live line (and reopens it). They wait on the phone until the server has them. `clean` strips quotes, links, addresses and long codes, so nothing he wrote is kept.
 - **The daily check** asks every connected bot for a check word at 6:40 his time. A Grok Bot's word stands at the end of a message longer than Grok carries, so it only passes by opening all of it. A failure is tried again before he hears about it. It costs one tiny request per bot a day and can be turned off.
-- **Backups**: one a night into `/data/backups`, unpacked and read before it counts, seven kept. They share the volume with everything else, so Health asks for a copy on his phone every two weeks.
+- **Backups**: one a night into `/data/backups`. Each night is the database and a list; the files sit once in `pool`, named by their contents, however many nights use them. The copy is opened and checked before it counts, and a dozen older files are read again each time. Seven nights stay, then one a week for three weeks. Files over 400 MB are left out and Health says so. They share the volume with everything else, so Health asks for a copy on his phone every two weeks.
 - **Something's wrong** writes a report without message contents and puts it at the front of the Workshop's list.
 
 `test/watch.test.js` breaks each of these on purpose.
+
+**Storage** (`server/tidy.js`, `public/space.js`, Settings, Storage) follows three rules. What can be made again is cleared every night after the backup. What is his is only ever suggested: files over 25 MB untouched for 45 days, exact copies in one room, files of archived rooms, and memory notes that say the same thing (a different number or a "not" counts as a different fact). Nothing a waiting post, a flow or a running bot needs is offered. What he removes waits 14 days in `/data/trash`. Undo history keeps 60 days, 21 once a room's history passes 300 MB and 7 past 1 GB, always at least the last 30 points. When less than 12 percent is free, undo and backups keep fewer days. No bot deletes anything.
+
+**Speed**: the app's own files are squeezed once and named by their contents, so a phone fetches each version one time. The home page's queries have indexes in `server/db.js`.
+
+**Devices** (`server/devices.js`): every sign-in has a name of its own in the signed cookie, listed under Your lock. Signing one out also closes its live line.
+
+**The gate** (`tools/check.mjs`, `Dockerfile`): every test runs inside the image that would go live. If a file fails twice, the build stops and Railway keeps the running version.
 
 **What a Grok Bot is sent**: Grok passes a routine only about 4,000 characters, so `parcel` in `server/grokbot.js` keeps each delivery under 3,000 and puts the addresses first: `ticket`, `reply_to`, `full_request_at`, `whole_request_included`, then `message` and `how`. The bot always opens `/g/<link>/task/<ticket>` before acting, unless `whole_request_included` is true, which only the connection check and the call to the line can say. That page has the complete stored request: the exact task, the files, the full how and the full message. It works only on that bot's own link and only until the ticket is answered or expires, and one run at a time can take it, so a repeated wake-up does not act twice. `test/grokbot.test.js` runs all of this against a Grok that cuts at 4,000.
 

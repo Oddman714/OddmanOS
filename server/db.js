@@ -53,6 +53,9 @@ for (const [t, c, d] of [['rooms', 'shop', 'INTEGER DEFAULT 0'], ['runs', 'shop'
 db.exec(`CREATE TABLE IF NOT EXISTS posts(id TEXT PRIMARY KEY, room TEXT NOT NULL, who TEXT NOT NULL, crew TEXT DEFAULT '', msg INTEGER DEFAULT 0, title TEXT NOT NULL, place TEXT DEFAULT '', words TEXT DEFAULT '', file TEXT DEFAULT '', at INTEGER DEFAULT 0, state TEXT NOT NULL, ref TEXT DEFAULT '', url TEXT DEFAULT '', seen TEXT DEFAULT '', note TEXT DEFAULT '', asked INTEGER DEFAULT 0, ts INTEGER);`);
 for (const [t, c, d] of [['rooms', 'private', 'INTEGER DEFAULT 0'], ['updates', 'big', "TEXT DEFAULT '[]'"], ['updates', 'auto', 'INTEGER DEFAULT 0'], ['ideas', 'big', 'INTEGER DEFAULT 0'], ['posts', 'nudged', 'INTEGER DEFAULT 0']]) if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
 
+// The questions the home page and Health ask all day, so they stay quick after years of chats.
+db.exec(`CREATE INDEX IF NOT EXISTS messages_who ON messages(room, who); CREATE INDEX IF NOT EXISTS messages_ts ON messages(ts); CREATE INDEX IF NOT EXISTS runs_chain ON runs(chain); CREATE INDEX IF NOT EXISTS runs_room ON runs(room, created); CREATE INDEX IF NOT EXISTS runs_ended ON runs(ended);`);
+
 const cache = new Map();
 const st = (sql) => { let s = cache.get(sql); if (!s) cache.set(sql, s = db.prepare(sql)); return s; };
 export const all = (sql, ...a) => st(sql).all(...a);

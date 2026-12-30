@@ -9,7 +9,7 @@ RUN set -e; R=https://github.com/k2-fsa/sherpa-onnx/releases/download; \
  mv sherpa-onnx-whisper-base.en/base.en-encoder.int8.onnx sherpa-onnx-whisper-base.en/base.en-decoder.int8.onnx sherpa-onnx-whisper-base.en/base.en-tokens.txt /opt/voice/hear/; \
  mv sherpa-onnx-supertonic-tts-int8-2026-03-06/* /opt/voice/say/; chmod -R a+rX /opt/voice; rm -rf /v/*
 
-FROM node:24-bookworm-slim
+FROM node:24-bookworm-slim AS app
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl ripgrep python3 python3-pip unzip zip jq procps bubblewrap \
  libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui poppler-utils pandoc ffmpeg imagemagick chromium \
  fonts-liberation fonts-dejavu-core fonts-noto-color-emoji && rm -rf /var/lib/apt/lists/*
@@ -29,5 +29,15 @@ COPY public ./public
 COPY tools/look.cjs ./tools/look.cjs
 RUN printf '#!/bin/sh\nexec node /app/tools/look.cjs "$@"\n' > /usr/local/bin/look && chmod 755 /usr/local/bin/look && look --test && node -e "require('sherpa-onnx-node')"
 ENV NODE_ENV=production
+
+# Every test has to pass in this very image first. If one fails, the build stops here and the live version stays up.
+FROM app AS check
+COPY test ./test
+COPY demo/build.py demo/demo.js ./demo/
+COPY tools/check.mjs ./tools/check.mjs
+RUN node tools/check.mjs && date > /tested
+
+FROM app
+COPY --from=check /tested /app/.tested
 EXPOSE 8080
 CMD ["node", "--disable-warning=ExperimentalWarning", "server/index.js"]
