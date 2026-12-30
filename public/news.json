@@ -1,5 +1,26 @@
 [
  {
+  "v": "1.38.1",
+  "date": "2026-12-30",
+  "items": [
+   {
+    "title": "Reuben gets every word",
+    "notes": [
+     "Long messages used to reach your Grok Bots cut off. Now each one gets a short note and opens the whole task, the files and the chat from here.",
+     "Handoffs between bots go over whole too. If the line in the chat is shortened, it says so."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "Nothing done twice",
+    "notes": [
+     "If the same job reaches a Grok Bot twice, only one of them can open it. The other is told to stop."
+    ],
+    "by": "claude"
+   }
+  ]
+ },
+ {
   "v": "1.38.0",
   "date": "2026-12-30",
   "items": [
