@@ -6,7 +6,7 @@
    {
     "title": "Reuben gets every word",
     "notes": [
-     "Long messages used to reach your Grok Bots cut off. Now each one gets a short note and opens the whole task, the files and the chat from here.",
+     "Long messages used to reach your Grok Bots cut off. Now each one gets a short note and always opens the full request here first: the whole task, the files and the chat.",
      "Handoffs between bots go over whole too. If the line in the chat is shortened, it says so."
     ],
     "by": "claude"
