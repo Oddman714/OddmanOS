@@ -1,5 +1,48 @@
 [
  {
+  "v": "1.39.0",
+  "date": "2026-12-30",
+  "items": [
+   {
+    "title": "It notices trouble before you do",
+    "notes": [
+     "Health, under Settings, shows what is wrong, since when, and what fixed itself. You get an alert only when it matters.",
+     "Every morning each bot gets one small real test. Grok Bots only pass if they read a long message to its very end."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "See where a message is",
+    "notes": [
+     "Tap one of your messages to see when it arrived, whether your Grok Bot opened all of it, and how long the answer took.",
+     "If Send does nothing, the app notices and sends it for you."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "Backups make themselves",
+    "notes": [
+     "One every night, opened and tested, the last seven kept. Save one to your phone now and then too."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "Something's wrong?",
+    "notes": [
+     "One tap sends the evidence to the Workshop, with none of your messages in it."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "Lighter on your phone",
+    "notes": [
+     "What moves behind an open page now rests until you close it."
+    ],
+    "by": "claude"
+   }
+  ]
+ },
+ {
   "v": "1.38.1",
   "date": "2026-12-30",
   "items": [

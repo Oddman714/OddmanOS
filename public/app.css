@@ -498,3 +498,6 @@ x-rm::after{content:"";position:absolute;inset:0;background:var(--bg);opacity:ca
 /* words stay inside whatever holds them, however long they are */
 #os{overflow-wrap:break-word}.li,.card,.pcard,.bub,.sides button{min-width:0}.li>.grow,.card>.row>.grow{min-width:0}.pcP{align-items:flex-start}.pcP button{flex:0 1 auto;max-width:100%}.pcP button .b{overflow-wrap:anywhere}.pcP>.sub{flex:1 1 118px;align-self:flex-end}.pcR li small{overflow-wrap:anywhere;max-width:100%}
 .crewC :is(.b,.sub){overflow-wrap:anywhere}
+
+/* Health */
+.lnk{font-weight:600;color:var(--ink);padding:12px 4px;text-decoration:none;white-space:nowrap}.badT{color:#c9462c}.dk .badT{color:#ff9a80}

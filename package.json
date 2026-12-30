@@ -1,6 +1,6 @@
 {
   "name": "oddman-os",
-  "version": "1.38.1",
+  "version": "1.39.0",
   "private": true,
   "type": "module",
   "description": "One OS for Claude, ChatGPT and Grok, running on your own subscriptions.",
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --disable-warning=ExperimentalWarning --test --test-force-exit --test-concurrency=1 test/os.test.js test/grokbot.test.js"
+    "test": "node --disable-warning=ExperimentalWarning --test --test-force-exit --test-concurrency=1 test/os.test.js test/grokbot.test.js test/watch.test.js"
   },
   "dependencies": {
     "playwright-core": "1.66.1",
