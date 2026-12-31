@@ -35,6 +35,12 @@ export async function diff(id, p) { const w = open(id), f = w.files.find((x) => 
 export function versions(room, p) {
   const l = all("SELECT w.run, w.who, w.name, w.ended AS ts, json_extract(w.data,'$.before') AS b, json_extract(w.data,'$.after') AS a, json_extract(f.value,'$.how') AS how FROM work w, json_each(w.data,'$.files') f WHERE w.room=? AND json_extract(f.value,'$.path')=? ORDER BY w.ended DESC LIMIT 24", room, String(p)), out = l.filter((v) => v.how !== 'D').map((v) => ({ run: v.run, who: v.who, name: v.name, ts: v.ts, at: v.a, shot: PAGE.test(p) && fs.existsSync(path.join(SHOTS, v.run + '.png')) })), old = l.at(-1); if (old && old.how === 'M') out.push({ run: '', who: '', name: 'Before', ts: 0, at: old.b, shot: false }); return { path: p, items: out.filter((v) => hash.test(v.at || '')) };
 }
+// Everything they made that is still here, newest first and each file once. Files that came together as one pack count one by one.
+export function made(max = 90) {
+  const out = [], seen = new Set(); for (const m of all("SELECT m.room, m.who, m.meta, m.ts, r.title AS place, r.preview FROM messages m JOIN rooms r ON r.id=m.room WHERE m.kind='file' AND r.archived=0 ORDER BY m.id DESC LIMIT 600")) {
+    const x = JSON.parse(m.meta); for (const f of [x.path, ...(x.files || [])]) { const k = m.room + '|' + f; if (!f || seen.has(k)) continue; seen.add(k); try { if (!fs.statSync(ws.safe(m.room, f)).isFile()) continue; } catch { continue; } out.push({ path: f, who: m.who, room: m.room, place: m.place, preview: m.preview, ts: m.ts }); if (out.length >= max) return out; }
+  } return out;
+}
 export const shotFile = (id) => /^[\w-]{6,24}$/.test(id) ? path.join(SHOTS, id + '.png') : '';
 // A real picture of the finished page, taken the way his phone would show it. Quiet if this server has no browser.
 export const io = { look: (file, out, uid) => new Promise((ok) => { const c = execFile('look', [file, out, '--wait', '2'], { timeout: 45000, ...(uid ? { uid, gid: ROOM_GID } : {}), env: { PATH: process.env.PATH, HOME: path.dirname(out), NODE_PATH: process.env.NODE_PATH || '', CHROME: process.env.CHROME || '' } }, (e) => ok(!e)); c.on('error', () => ok(false)); }) };

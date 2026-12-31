@@ -1,5 +1,27 @@
 [
  {
+  "v": "1.41.0",
+  "date": "2026-12-31",
+  "items": [
+   {
+    "title": "Made shows every file",
+    "notes": [
+     "When a bot hands you several files at once, Made in Library now shows each of them, not just the first.",
+     "Searching in Made finds those files by name too.",
+     "Each file is listed once per room, even if it was shared again later.",
+     "If one job makes more than eight files, the extra ones are still only in that room's Files."
+    ],
+    "by": "claude",
+    "checked": "chatgpt",
+    "crew": "bones",
+    "pics": [
+     "news/1.41.0-00.png",
+     "news/1.41.0-01.png"
+    ]
+   }
+  ]
+ },
+ {
   "v": "1.40.0",
   "date": "2026-12-30",
   "items": [
@@ -805,137 +827,6 @@
     ],
     "by": "claude",
     "crew": "speed"
-   }
-  ]
- },
- {
-  "v": "1.18.2",
-  "date": "2026-12-27",
-  "items": [
-   {
-    "title": "Your Grok Bot connects itself",
-    "notes": [
-     "Copy one message, send it to your bot, and it does the rest.",
-     "No key to make. It can put pictures in the chat too."
-    ],
-    "by": "claude",
-    "crew": "links",
-    "art": "sky"
-   }
-  ]
- },
- {
-  "v": "1.18.0",
-  "date": "2026-12-27",
-  "items": [
-   {
-    "title": "Grok is a sun and a moon",
-    "notes": [
-     "Your Grok Bot is the sun and leads.",
-     "Grok is the moon. Tap it any time, even while the others are busy."
-    ],
-    "by": "claude",
-    "crew": "look",
-    "art": "sky"
-   },
-   {
-    "title": "Backdrops that breathe",
-    "notes": [
-     "Dots that swell like sound and light that flows like marble. Touch them."
-    ],
-    "by": "claude",
-    "crew": "look",
-    "art": "light"
-   },
-   {
-    "title": "An inspiration wall",
-    "notes": [
-     "Pin pictures you love under Ideas. The bots look there before they design."
-    ],
-    "by": "claude",
-    "crew": "links"
-   }
-  ]
- },
- {
-  "v": "1.17.0",
-  "date": "2026-12-27",
-  "items": [
-   {
-    "title": "An opening with real depth",
-    "notes": [
-     "He dives down the room, comes back past your face and lands.",
-     "The other three swing out from behind him, and they trade places front to back."
-    ],
-    "by": "claude",
-    "crew": "look",
-    "art": "depth"
-   },
-   {
-    "title": "The bots look after the place",
-    "notes": [
-     "Crews find, build and test improvements while you are away.",
-     "Everything waits under Ideas until you tap Put it live."
-    ],
-    "by": "claude",
-    "crew": "links",
-    "art": "crew"
-   },
-   {
-    "title": "Real 3D devices in your Hub",
-    "notes": [
-     "Drag one to turn it in your hand.",
-     "Each device shows the numbers that matter for what it is."
-    ],
-    "by": "claude",
-    "crew": "look",
-    "art": "devices"
-   },
-   {
-    "title": "A Hub that moves",
-    "notes": [
-     "The light flows, changes color and bends to your touch."
-    ],
-    "by": "claude",
-    "crew": "look",
-    "art": "light"
-   },
-   {
-    "title": "Tabs in order of conversation",
-    "notes": [
-     "What needs you comes first, then live work, then your latest chats."
-    ],
-    "by": "claude",
-    "crew": "links",
-    "art": "tabs"
-   }
-  ]
- },
- {
-  "v": "1.16.0",
-  "date": "2026-12-27",
-  "items": [
-   {
-    "title": "Say hello to the Hub",
-    "notes": [
-     "Your computers, iPhone and smart home, in reach of every bot."
-    ],
-    "by": "claude",
-    "crew": "links"
-   }
-  ]
- },
- {
-  "v": "1.15.0",
-  "date": "2026-12-25",
-  "items": [
-   {
-    "title": "Bots trade places as liquid",
-    "notes": [
-     "They melt into each other, and wear the light of the room."
-    ],
-    "by": "claude",
-    "crew": "look"
    }
   ]
  }
