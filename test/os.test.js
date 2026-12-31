@@ -22,6 +22,12 @@ test('rooms cannot be escaped', () => {
   fs.symlinkSync('/etc', path.join(w, 'link')); fs.symlinkSync('/etc/nope', path.join(w, 'dead')); assert.throws(() => ws.safe(r, 'link/passwd')); assert.throws(() => ws.put(r, 'dead', 'x')); assert.throws(() => ws.put(r, 'link/x', 'x'));
   assert.equal(ws.put(r, 'a/b.txt', 'hi'), 'a/b.txt'); assert.equal(ws.unique(r, 'a/b.txt'), 'a/b-2.txt');
 });
+test('Made lists every file of a pack, each one once', async () => {
+  const work = await import('../server/work.js'), r = brain.createRoom('Pack'), o = brain.createRoom('Pack two'), file = (room, who, ...l) => brain.say(room, who, '', { kind: 'file', meta: { path: l[0], ...(l.length > 1 ? { files: l } : {}) } }), names = (n) => work.made(n).filter((x) => [r, o].includes(x.room)).map((x) => `${x.who} ${x.place} ${x.path}`);
+  for (const f of ['plan.md', 'costs.csv', 'notes.txt', 'old.png']) ws.put(r, f, f); ws.put(o, 'costs.csv', 'other'); file(r, 'claude', 'old.png'); file(o, 'claude', 'costs.csv'); file(r, 'claude', 'plan.md', 'costs.csv', 'gone.csv', 'notes.txt'); file(r, 'chatgpt', 'costs.csv');
+  const all = ['chatgpt Pack costs.csv', 'claude Pack plan.md', 'claude Pack notes.txt', 'claude Pack two costs.csv', 'claude Pack old.png']; assert.deepEqual(names(), all); assert.deepEqual(names(3), all.slice(0, 3), 'the limit counts files, also in the middle of a pack');
+  file(r, 'grok', '../../os.db', 'plan.md'); assert.deepEqual(names(), ['grok Pack plan.md', all[0], ...all.slice(2)], 'never a file from outside the room'); db.run('UPDATE rooms SET archived=1 WHERE id=?', r); assert.deepEqual(names(), [all[3]]); db.run('UPDATE rooms SET archived=1 WHERE id=?', o);
+});
 test('undo restores exactly', async () => {
   const r = brain.createRoom('Undo'); ws.put(r, 'keep.txt', '1'); const a = await ws.snapshot(r, 'a'); ws.put(r, 'keep.txt', '2'); ws.put(r, 'new/x.txt', 'n'); const b = await ws.snapshot(r, 'b');
   assert.deepEqual((await ws.changed(r, a, b)).map((c) => c.how + c.path).sort(), ['Anew/x.txt', 'Mkeep.txt']); await ws.restore(r, a, 'undo'); assert.equal(fs.readFileSync(ws.safe(r, 'keep.txt'), 'utf8'), '1'); assert.ok(!fs.existsSync(path.join(ws.ensure(r), 'new/x.txt')));

@@ -27,6 +27,9 @@ look inside curl -sS -H ... -G --data-urlencode 'path=uploads/reel.mp4' '${at}/s
 bookings    curl -sS -H ... '${at}/bookings'                     each with approved, booked and posted, and the proof
 write back  curl -sS -H ... -H 'Content-Type: application/json' -d '{"id":"CARD","state":"booked","ref":"ENTRY NUMBER"}' '${at}/booking'
             state is booked (needs ref), live (needs link) or failed (needs note)
+say         curl -sS -H ... -H 'Content-Type: application/json' -d '{"room":"ROOM","text":"..."}' '${at}/say'
+card        curl -sS -H ... -H 'Content-Type: application/json' -d '{"room":"ROOM","title":"...","where":"...","when":"2026-12-30 16:30","caption":"...","state":"waiting"}' '${at}/card'
+            add "id" to update one. say and card only work in rooms ${NAMES.you} switched on for bots that start by themselves
 not done    curl -sS -H ... '${at}/open'                         what closed or came due without proof
 bring in    curl -sS -H ... -H 'Content-Type: application/json' -d '{"names":["Oat","Scout"],"why":"..."}' '${at}/invite'
             ${NAMES.you} says yes once, then '${at}/invites' has a setup message for each of them. Each makes its own routine and key.
