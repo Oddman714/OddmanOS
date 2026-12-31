@@ -1,5 +1,33 @@
 [
  {
+  "v": "1.41.0",
+  "date": "2026-12-30",
+  "items": [
+   {
+    "title": "One mind",
+    "notes": [
+     "Every bot now starts with the same picture: who is doing what this minute, what waits for you, what was decided and what is still open.",
+     "See it yourself under Team in the menu. If a line is wrong, take it off and everyone forgets it."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "No double work",
+    "notes": [
+     "The same job is never handed to the same teammate twice. A newer decision takes the place of the old one everywhere."
+    ],
+    "by": "claude"
+   },
+   {
+    "title": "A calmer top edge",
+    "notes": [
+     "The strip behind the clock follows your light or dark look, and all three names line up."
+    ],
+    "by": "claude"
+   }
+  ]
+ },
+ {
   "v": "1.40.0",
   "date": "2026-12-30",
   "items": [

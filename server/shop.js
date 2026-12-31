@@ -28,7 +28,7 @@ const idea = (id) => { const x = one('SELECT * FROM ideas WHERE id=?', String(id
 export const ready_ = () => ready(), ready = () => all("SELECT id FROM updates WHERE status='ready' ORDER BY ts").map((x) => update(x.id));
 
 /* ---------- what they may touch ---------- */
-const OPEN = /^(server|public|test|demo|tools)\/|^README\.md$/, LOCKED = /^server\/(lock|face|vault|iphone|backup|browse|mail|posts|gate|tools|shop|config|connections|github|net|workspace|mirror|grokbot|desk|inspire|watch|tidy|devices)\.c?js$|^server\/link\/|^tools\/check\.mjs$|^test\/(space|grokbot|watch)\.test\.js$|^(Dockerfile|package(-lock)?\.json|railway\.\w+|\.github\/.*|\.dockerignore|\.gitignore)$|^public\/(news|sw)\.js(on)?$/, CORE = /^server\/(index|brain|mcp|engines|db|hub|budget|push|voice|claudeapp|team|flows|lead|jobs)\.js$|^public\/(portal|keys|iphone|watch|space)\.js$/;
+const OPEN = /^(server|public|test|demo|tools)\/|^README\.md$/, LOCKED = /^server\/(lock|face|vault|iphone|backup|browse|mail|posts|gate|tools|shop|config|connections|github|net|workspace|mirror|grokbot|desk|inspire|watch|tidy|devices)\.c?js$|^server\/link\/|^tools\/check\.mjs$|^test\/(space|grokbot|watch|mind)\.test\.js$|^(Dockerfile|package(-lock)?\.json|railway\.\w+|\.github\/.*|\.dockerignore|\.gitignore)$|^public\/(news|sw)\.js(on)?$/, CORE = /^server\/(index|brain|mcp|engines|db|hub|budget|push|voice|claudeapp|team|flows|lead|jobs)\.js$|^public\/(portal|keys|iphone|watch|space)\.js$/;
 export const ruling = (p) => LOCKED.test(p) ? 'locked' : !OPEN.test(p) || p === 'demo/index.html' ? (/^(mockups|uploads|art)\/|^demo\/index\.html$/.test(p) ? 'aside' : 'outside') : CORE.test(p) ? 'core' : 'open';
 
 /* ---------- how serious is it ---------- */

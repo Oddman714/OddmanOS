@@ -109,6 +109,8 @@ From then on each message wakes that routine, and the bot sends its answer, prog
 
 `test/watch.test.js` breaks each of these on purpose.
 
+**One mind** (`server/mind.js`, `public/mind.js`): every briefing opens with the same two things. *Right now* is read live from runs, plans, questions, posts and open problems, so it cannot be out of date. *Where this room stands* is a goal, up to ten decisions, up to eight open things and the next step; teammates add to it with `room_state`, his yes or no is written in by itself, and a newer decision on the same subject replaces the old one. `team_now` shows it again during long work. What he says in the chat always comes first. A private room's work, questions, posts and notes never appear outside it. `pass_to` refuses work that teammate already has. `memory_save` can name the note it replaces; the old one leaves the briefings but stays on his Memory page. All of it is optional to the engine: if any part fails, the briefing goes out without it.
+
 **Storage** (`server/tidy.js`, `public/space.js`, Settings, Storage) follows three rules. What can be made again is cleared every night after the backup. What is his is only ever suggested: files over 25 MB untouched for 45 days, exact copies in one room, files of archived rooms, and memory notes that say the same thing (a different number or a "not" counts as a different fact). Nothing a waiting post, a flow or a running bot needs is offered. What he removes waits 14 days in `/data/trash`. Undo history keeps 60 days, 21 once a room's history passes 300 MB and 7 past 1 GB, always at least the last 30 points. When less than 12 percent is free, undo and backups keep fewer days. No bot deletes anything.
 
 **Speed**: the app's own files are squeezed once and named by their contents, so a phone fetches each version one time. The home page's queries have indexes in `server/db.js`.
@@ -220,4 +222,4 @@ Room settings, **Open it in the Claude app** uses Claude's own Remote Control. T
 
 **Pictures**: `/p/<preview>/<path>?w=900` serves a light copy from `DATA/thumbs` (`small` in `server/peek.js`). Messages leave the server with `dim`, so `rows` in `public/files.js` can lay pictures out whole before they arrive.
 
-**The strip behind the clock**: iPhone fixes its color when the icon is added and fetches the manifest without cookies, so `/` links `manifest.webmanifest?look=night` in dark mode. Apps cannot draw behind the clock since iOS 26.1.
+**The strip behind the clock**: iPhone fixes its color when the icon is added and fetches the manifest without cookies, so `/` links `manifest.webmanifest?look=night` in dark mode. Apps cannot draw behind the clock since iOS 26.1. `#edge` is a solid bar at the very top of the page, only in the Home Screen app, because WebKit colors the strip from the fixed bar it finds there.

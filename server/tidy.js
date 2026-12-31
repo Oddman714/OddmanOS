@@ -56,7 +56,7 @@ export function ideas() {
 // Notes the team keeps that say the same thing twice. The newer one stays.
 const words = (t) => new Set(String(t).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
 export function twins() {
-  const l = all('SELECT id, text, room, ts FROM memories ORDER BY id DESC LIMIT 600').map((m) => ({ ...m, w: words(m.text) })), kept = waved(), used = new Set(), out = [];
+  const l = all('SELECT id, text, room, ts FROM memories WHERE gone=0 ORDER BY id DESC LIMIT 600').map((m) => ({ ...m, w: words(m.text) })), kept = waved(), used = new Set(), out = [];
   for (let i = 0; i < l.length && out.length < 12; i++) { if (used.has(l[i].id)) continue; for (let j = i + 1; j < l.length; j++) { const a = l[i], b = l[j]; if (a.room !== b.room || used.has(b.id) || a.w.size < 4 || Math.min(a.w.size, b.w.size) / Math.max(a.w.size, b.w.size) < .85) continue; let n = 0; for (const x of a.w) n += b.w.has(x); if (n / (a.w.size + b.w.size - n) < .86) continue; const nums = (m) => [...m.w].filter((x) => /\d/.test(x) || /^(not|no|never|dont|don|without|stop)$/.test(x)).sort().join(); if (nums(a) !== nums(b)) continue; /* a different number, or a "not", is a different fact */ const k = `note|${b.id}`; if (kept.has(k)) continue; used.add(b.id); out.push({ k, old: b.text, stays: a.text }); break; } }
   return out;
 }
